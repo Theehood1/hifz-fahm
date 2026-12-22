@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hifz &amp; Fahm</title>
+<link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef3ef;--page:#fff;--ink:#12302a;--mute:#566b64;--green:#14664f;--gold:#b98a1d;--on:#fff}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0e1d1a;--page:#162a26;--ink:#e6efe9;--mute:#9db3ab;--green:#5cc4a1;--gold:#e0b44c;--on:#08201a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Figtree,system-ui,sans-serif}
+main{max-width:34rem;margin:auto;padding:1rem}
+h1{font-size:1.4rem;margin:.25rem 0}
+select,button{font:inherit;border-radius:.5rem;border:1px solid var(--green);padding:.55rem .8rem;background:var(--page);color:var(--ink)}
+select{width:100%}
+button.main{background:var(--green);color:var(--on);font-weight:600}
+.page{background:var(--page);border-top:4px solid var(--gold);border-radius:.25rem;padding:1rem;margin:.75rem 0}
+#ar{font:1.9rem/2.5 "Amiri Quran",serif;text-align:center}
+#ar span{cursor:pointer}
+#ar span.hide{color:transparent;border-bottom:2px dotted var(--gold)}
+.row{display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0}
+.row>*{flex:1}
+.mute{color:var(--mute);font-size:.9rem}
+</style>
+</head>
+<body>
+<main>
+<h1>Hifz &amp; Fahm</h1>
+<p class="mute" id="due"></p>
+<select id="surah" aria-label="Surah"></select>
+<section class="page">
+  <p class="mute" id="where">Loading…</p>
+  <div id="ar" dir="rtl" lang="ar"></div>
+  <p id="en"></p>
+</section>
+<div class="row">
+  <button class="main" id="play">Listen</button>
+  <select id="reps" aria-label="Repeats"><option value="3">3 times</option><option value="5" selected>5 times</option><option value="10">10 times</option></select>
+</div>
+<div class="row">
+  <button id="hide">Hide more words</button>
+  <button id="show">Show all</button>
+</div>
+<p class="mute">Recite it from memory, then rate yourself:</p>
+<div class="row">
+  <button data-r="easy">Easy</button><button data-r="shaky">Shaky</button><button data-r="forgot">Forgot</button>
+</div>
+<div class="row"><button id="prev">Previous ayah</button><button id="next">Next ayah</button></div>
+<p class="mute" id="msg" role="status"></p>
+<p class="mute">Text, translation (Sahih International) and audio (Alafasy) from AlQuran Cloud.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const NAMES={1:'Al-Fatiha',105:'Al-Fil',106:'Quraysh',107:'Al-Ma’un',108:'Al-Kawthar',109:'Al-Kafirun',110:'An-Nasr',111:'Al-Masad',112:'Al-Ikhlas',113:'Al-Falaq',114:'An-Nas'};
+const GAPS=[1,3,7,14,30];
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+let progress=load('progress',{}),ayahs=[],s=1,i=0,left=0;
+const audio=new Audio();
+
+for(const[n,name]of Object.entries(NAMES))$('surah').add(new Option(n+'. '+name,n));
+
+async function open(n,at=0){
+  stop();s=+n;$('surah').value=s;ayahs=[];
+  $('ar').textContent=$('en').textContent='';$('where').textContent='Loading…';
+  let data=load('s'+n);
+  if(!data){
+    try{
+      const j=await (await fetch(`https://api.alquran.cloud/v1/surah/${n}/editions/quran-uthmani,en.sahih,ar.alafasy`)).json();
+      const[ar,en,au]=j.data;
+      data=ar.ayahs.map((a,k)=>({ar:a.text,en:en.ayahs[k].text,au:au.ayahs[k].audio}));
+      save('s'+n,data);
+    }catch{
+      if(s===+n)$('where').textContent='Could not load. Check your internet and choose the surah again.';
+      return;
+    }
+  }
+  if(s!==+n)return;
+  ayahs=data;i=at;render();
+}
+function render(){
+  stop();
+  const a=ayahs[i];
+  $('where').textContent=`${NAMES[s]}, ayah ${i+1} of ${ayahs.length}`;
+  $('ar').replaceChildren(...a.ar.split(' ').flatMap(w=>{
+    const e=document.createElement('span');e.textContent=w;
+    e.onclick=()=>e.classList.toggle('hide');return[e,' '];
+  }));
+  $('en').textContent=a.en;$('msg').textContent='';
+  dueText();
+}
+function stop(){audio.pause();left=0;$('play').textContent='Listen'}
+function play(){audio.currentTime=0;audio.play().catch(()=>{stop();$('msg').textContent='Audio needs an internet connection.'})}
+audio.onended=()=>{--left>0?play():stop()};
+$('play').onclick=()=>{
+  if(!ayahs.length)return;
+  if(left>0)return stop();
+  left=+$('reps').value;audio.src=ayahs[i].au;$('play').textContent='Stop';play();
+};
+$('hide').onclick=()=>{
+  const w=[...document.querySelectorAll('#ar span:not(.hide)')];
+  w.sort(()=>Math.random()-.5).slice(0,Math.ceil(w.length/2)).forEach(e=>e.classList.add('hide'));
+};
+$('show').onclick=()=>document.querySelectorAll('#ar span').forEach(e=>e.classList.remove('hide'));
+document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{
+  if(!ayahs.length)return;
+  const key=s+':'+(i+1),old=progress[key],r=b.dataset.r;
+  const stage=!old||r==='forgot'?0:r==='easy'?Math.min(old.stage+1,4):old.stage;
+  progress[key]={stage,due:Date.now()+GAPS[stage]*864e5};
+  save('progress',progress);dueText();
+  $('msg').textContent=`Saved. Review again in ${GAPS[stage]} day(s).`;
+});
+const dueList=()=>Object.keys(progress).filter(k=>progress[k].due<=Date.now());
+function dueText(){
+  const d=dueList().length;
+  $('due').textContent=`${Object.keys(progress).length} ayahs practised, ${d} due for review`+(d?' (tap to review)':'');
+}
+$('due').onclick=()=>{const k=dueList()[0];if(k){const[n,a]=k.split(':');open(n,a-1)}};
+$('surah').onchange=e=>open(e.target.value);
+$('prev').onclick=()=>{if(i>0){i--;render()}};
+$('next').onclick=()=>{if(i<ayahs.length-1){i++;render()}};
+dueText();open(1);
+</script>
+</body>
+</html>
