@@ -1,0 +1,41 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 17}
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable}
+      - name: Signing key
+        env:
+          KEY: ${{ secrets.DEBUG_KEYSTORE }}
+        run: |
+          test -n "$KEY" || { echo "Error: DEBUG_KEYSTORE secret is missing"; exit 1; }
+          mkdir -p ~/.android
+          echo "$KEY" | base64 -d > ~/.android/debug.keystore
+      - name: Create Android folder
+        run: |
+          flutter create --platforms=android --project-name hifzfahm --org app.hifzfahm .
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO"/>\n    <application|' $M
+          sed -i 's|android:label="hifzfahm"|android:label="Hifz \&amp; Fahm"|' $M
+      - name: Build
+        run: |
+          VER=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
+          echo "VER=$VER" >> $GITHUB_ENV
+          flutter pub get
+          flutter build apk --release --dart-define=VERSION=$VER --dart-define=REPO=${{ github.repository }}
+          cp build/app/outputs/flutter-apk/app-release.apk HifzFahm-$VER.apk
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v h="## v$VER" '$0==h{f=1;next} /^## /{f=0} f' README.md > notes.md
+          gh release create v$VER HifzFahm-$VER.apk -t v$VER -F notes.md || gh release upload v$VER HifzFahm-$VER.apk --clobber

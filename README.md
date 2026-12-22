@@ -1,5 +1,6 @@
-# Hifz & Fahm v0.1
+# Hifz & Fahm
 
-Memorize Al-Fatiha and the last 10 surahs: meaning, audio repeat, hide words, spaced review.
-
-Text, translation and audio: AlQuran Cloud.
+## v2.0.0
+- Android app
+- Record yourself and play it back
+- Update button when a new release is out
