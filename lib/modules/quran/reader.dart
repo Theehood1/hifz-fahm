@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'offline.dart';
+import '../../shared/offline.dart';
 import 'mushaf.dart';
 
 // Fetches once, then reads the saved copy when offline.
@@ -45,6 +45,27 @@ class _ReaderState extends State<ReaderPage> {
   List<GlobalKey> keys = [];
   int current = 0;
   String message = '';
+  bool estimated = false, follow = true;
+
+  // No timing data: share the surah's length out by the letters in each ayah.
+  List<dynamic> estimate(Duration? total) {
+    if (total == null || text.isEmpty) return [];
+    final sizes = [for (final a in text[0]['ayahs']) (a['text'] as String).replaceAll(RegExp(r'[\u064B-\u065F\u0670\u06D6-\u06ED ]'), '').length];
+    final all = sizes.fold(0, (a, b) => a + b);
+    var before = 0;
+    final out = <dynamic>[];
+    for (var k = 0; k < sizes.length; k++) {
+      out.add({'ayah': k + 1, 'start_time': total.inMilliseconds * before ~/ all});
+      before += sizes[k];
+    }
+    return out;
+  }
+
+  void reveal() {
+    if (current > 0 && current <= keys.length && keys[current - 1].currentContext != null) {
+      Scrollable.ensureVisible(keys[current - 1].currentContext!, alignment: 0.2, duration: const Duration(milliseconds: 400));
+    }
+  }
 
   String get theme => widget.prefs.getString('theme') ?? 'Paper';
   String get language => widget.prefs.getString('readLang') ?? 'en.sahih';
@@ -60,15 +81,14 @@ class _ReaderState extends State<ReaderPage> {
       }
     }));
     subs.add(widget.player.positionStream.listen((at) {
+      if (estimated) times = estimate(widget.player.duration);
       var now = 0;
       for (final t in times) {
         if (at.inMilliseconds >= t['start_time']) now = t['ayah'];
       }
       if (now == current || !mounted) return;
       setState(() => current = now);
-      if (now > 0 && now <= keys.length && keys[now - 1].currentContext != null) {
-        Scrollable.ensureVisible(keys[now - 1].currentContext!, alignment: 0.2, duration: const Duration(milliseconds: 300));
-      }
+      if (follow) reveal();
     }));
   }
 
@@ -87,6 +107,8 @@ class _ReaderState extends State<ReaderPage> {
       text = [];
       times = [];
       current = 0;
+      estimated = false;
+      follow = true;
       message = 'Loading…';
     });
     try {
@@ -105,9 +127,15 @@ class _ReaderState extends State<ReaderPage> {
       final reads = await cached('timing_reads', 'https://mp3quran.net/api/v3/ayat_timing/reads') as List;
       final read = reads.firstWhere((r) => '${r['folder_url']}'.replaceAll(RegExp(r'^https?://|/$'), '') == widget.server);
       final t = await cached('timing_${read['id']}_$s', 'https://mp3quran.net/api/v3/ayat_timing?surah=$s&read=${read['id']}') as List;
+      if (t.isEmpty) throw 'No timing';
       if (mounted && s == surah) setState(() => times = t);
     } catch (_) {
-      if (mounted) setState(() => message = 'Ayah highlighting is not available for this reciter or surah.');
+      if (mounted && s == surah) {
+        setState(() {
+          estimated = true;
+          message = 'No exact timing for this reciter or surah, so scrolling is approximate.';
+        });
+      }
     }
   }
 
@@ -137,7 +165,21 @@ class _ReaderState extends State<ReaderPage> {
             },
             itemBuilder: (_) => const [PopupMenuItem(value: 'en.sahih', child: Text('English')), PopupMenuItem(value: 'sw.barwani', child: Text('Kiswahili'))]),
       ]),
-      body: SingleChildScrollView(
+      floatingActionButton: follow
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () {
+                setState(() => follow = true);
+                reveal();
+              },
+              icon: const Icon(Icons.my_location),
+              label: const Text('Follow audio')),
+      body: NotificationListener<UserScrollNotification>(
+        onNotification: (_) {
+          if (follow && p.playing) setState(() => follow = false);
+          return false;
+        },
+        child: SingleChildScrollView(
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (message.isNotEmpty) Text(message, style: TextStyle(color: ink)),
@@ -155,6 +197,7 @@ class _ReaderState extends State<ReaderPage> {
                 ]),
               ),
         ]),
+      ),
       ),
       bottomNavigationBar: SafeArea(
           child: Container(

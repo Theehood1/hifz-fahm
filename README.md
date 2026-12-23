@@ -1,5 +1,10 @@
 # Hifz & Fahm
 
+## v2.16.0
+- Reading screen follows the audio even without exact timing
+- Follow audio button after manual scrolling
+- Simpler home page; app split into modules
+
 ## v2.15.0
 - Mushaf page view (604 pages) with optional tajweed colours
 - Daily reading goal

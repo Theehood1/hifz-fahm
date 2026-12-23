@@ -3,7 +3,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'offline.dart';
+import '../../shared/offline.dart';
 
 class RangeRepeat extends StatefulWidget {
   const RangeRepeat({super.key, required this.name, required this.ayahs});

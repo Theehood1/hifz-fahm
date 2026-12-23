@@ -8,8 +8,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'offline.dart';
-import 'cloud.dart';
+import '../../shared/offline.dart';
+import '../../shared/cloud.dart';
 
 // Letters only, so that spelling differences are not counted as mistakes.
 String plain(String w) => w

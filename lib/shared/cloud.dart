@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'words.dart';
+import '../modules/memorise/words.dart';
 
 const base = 'https://hkwnetdohoxckdopyyvi.supabase.co';
 

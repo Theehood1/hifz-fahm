@@ -3,7 +3,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'offline.dart';
+import '../../shared/offline.dart';
 import 'reader.dart';
 import 'duas.dart';
 import 'mushaf.dart';
