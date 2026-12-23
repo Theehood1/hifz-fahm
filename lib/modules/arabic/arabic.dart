@@ -1,8 +1,6 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import '../memorise/words.dart';
+import '../quran/reader.dart';
 import 'levels.dart';
 
 const letters = 'ا Alif,ب Ba,ت Ta,ث Tha,ج Jim,ح Ha,خ Kha,د Dal,ذ Dhal,ر Ra,ز Zay,س Sin,ش Shin,ص Sad,ض Dad,ط Taa,ظ Zaa,ع Ayn,غ Ghayn,ف Fa,ق Qaf,ك Kaf,ل Lam,م Mim,ن Nun,ه Haa,و Waw,ي Ya';
@@ -71,16 +69,17 @@ class LettersPage extends StatelessWidget {
               },
               child: const Text('Quiz'))
         ]),
-        body: GridView.extent(maxCrossAxisExtent: 120, childAspectRatio: .75, padding: const EdgeInsets.all(8), children: [
+        body: SafeArea(child: GridView.extent(maxCrossAxisExtent: 120, childAspectRatio: .6, padding: const EdgeInsets.all(8), children: [
           for (final l in pairs(letters))
             Card(
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Text(l.$1, style: const TextStyle(fontFamily: 'AmiriQuran', fontSize: 36)),
+              Text(l.$1, style: const TextStyle(fontFamily: 'AmiriQuran', fontSize: 34, height: 2)),
+              const SizedBox(height: 14),
               Text(l.$2),
               // Fatha, kasra, damma.
               Text('${l.$1}\u064E  ${l.$1}\u0650  ${l.$1}\u064F', textDirection: TextDirection.rtl, style: const TextStyle(fontFamily: 'AmiriQuran', fontSize: 20, height: 2)),
             ])),
-        ]),
+        ])),
       );
 }
 
@@ -96,36 +95,69 @@ class Cards extends StatefulWidget {
 
 class _CardsState extends State<Cards> {
   late final queue = [...widget.words]..sort((a, b) => score(a).compareTo(score(b)));
-  bool shown = false;
+  List<String> choices = [];
+  String? picked;
+  int right = 0, wrong = 0;
   int score((String, String) w) => widget.prefs.getInt('ar_${w.$1}') ?? 0;
 
-  void answer(bool right) {
-    final w = queue.removeAt(0);
-    widget.prefs.setInt('ar_${w.$1}', right ? score(w) + 1 : 0);
+  @override
+  void initState() {
+    super.initState();
+    deal();
+  }
+
+  void deal() {
+    picked = null;
+    if (queue.isEmpty) return;
+    final others = {for (final w in widget.words) w.$2}..remove(queue.first.$2);
+    choices = [queue.first.$2, ...(others.toList()..shuffle()).take(3)]..shuffle();
+  }
+
+  void choose(String c) {
+    if (picked != null) return;
+    final w = queue.first;
+    final ok = c == w.$2;
+    widget.prefs.setInt('ar_${w.$1}', ok ? score(w) + 1 : 0);
     setState(() {
-      shown = false;
-      if (!right) queue.insert(queue.length < 3 ? queue.length : 3, w);
+      picked = c;
+      ok ? right++ : wrong++;
     });
   }
+
+  void next() => setState(() {
+        final w = queue.removeAt(0);
+        if (picked != w.$2) queue.insert(queue.length < 3 ? queue.length : 3, w);
+        deal();
+      });
 
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(widget.title)),
-        body: Center(
+        body: SafeArea(
             child: queue.isEmpty
-                ? const Text('Round finished. Well done!')
-                : Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text('${queue.length} left'),
-                    Text(queue.first.$1, textDirection: TextDirection.rtl, style: const TextStyle(fontFamily: 'AmiriQuran', fontSize: 56, height: 2)),
-                    if (!shown)
-                      FilledButton(onPressed: () => setState(() => shown = true), child: const Text('Show meaning'))
-                    else ...[
-                      Text(queue.first.$2, style: const TextStyle(fontSize: 22)),
-                      const SizedBox(height: 16),
-                      Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                        OutlinedButton(onPressed: () => answer(false), child: const Text('Again')),
-                        FilledButton(onPressed: () => answer(true), child: const Text('I knew it')),
-                      ]),
+                ? Center(child: Text('Round finished!\nCorrect: $right   Wrong: $wrong', textAlign: TextAlign.center, style: const TextStyle(fontSize: 22)))
+                : ListView(padding: const EdgeInsets.all(16), children: [
+                    Text('${queue.length} left   ✓ $right   ✗ $wrong', textAlign: TextAlign.center),
+                    Padding(padding: const EdgeInsets.symmetric(vertical: 24), child: Text(queue.first.$1, textDirection: TextDirection.rtl, textAlign: TextAlign.center, style: const TextStyle(fontFamily: 'AmiriQuran', fontSize: 56, height: 2.4))),
+                    for (final c in choices)
+                      Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.all(14),
+                                  backgroundColor: picked == null
+                                      ? null
+                                      : c == queue.first.$2
+                                          ? Colors.green.withAlpha(90)
+                                          : c == picked
+                                              ? Colors.red.withAlpha(90)
+                                              : null),
+                              onPressed: () => choose(c),
+                              child: Text(c, style: const TextStyle(fontSize: 18)))),
+                    if (picked != null) ...[
+                      Text(picked == queue.first.$2 ? 'Correct!' : 'Wrong. It is "${queue.first.$2}".', textAlign: TextAlign.center, style: const TextStyle(fontSize: 18)),
+                      const SizedBox(height: 10),
+                      FilledButton(onPressed: next, child: const Text('Next')),
                     ],
                   ])),
       );
@@ -137,21 +169,16 @@ class ContextPage extends StatelessWidget {
 
   Future<void> open(BuildContext context, int s) async {
     try {
-      var saved = prefs.getString('q$s');
-      if (saved == null) {
-        final r = await http.get(Uri.parse('$wordsUrl?surah=$s'), headers: {'Authorization': 'Bearer $anonKey', 'apikey': anonKey});
-        if (r.statusCode != 200) throw 'Failed';
-        saved = utf8.decode(r.bodyBytes);
-        await prefs.setString('q$s', saved);
-      }
+      final j = await cached('wbw_$s', 'https://api.quran.com/api/v4/verses/by_chapter/$s?words=true&word_fields=text_uthmani&per_page=50');
+      final seen = <String>{};
       final list = [
-        for (final ayah in jsonDecode(saved)['words'])
-          if (ayah != null)
-            for (final w in ayah) ('${w['a']}', '${w['e']}')
+        for (final v in j['verses'])
+          for (final w in v['words'])
+            if (w['char_type_name'] == 'word' && seen.add('${w['text_uthmani']}')) ('${w['text_uthmani']}', '${w['translation']['text']}')
       ];
       if (context.mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => Cards(prefs: prefs, words: list, title: 'Surah $s')));
     } catch (_) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not load. Check your internet.')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not load this surah. Please try again later.')));
     }
   }
 
@@ -161,7 +188,7 @@ class ContextPage extends StatelessWidget {
         body: ListView(children: [
           for (final s in const [(1, 'Al-Faatiha'), (103, "Al-'Asr"), (108, 'Al-Kawthar'), (109, 'Al-Kaafiroon'), (110, 'An-Nasr'), (112, 'Al-Ikhlaas'), (113, 'Al-Falaq'), (114, 'An-Naas')])
             ListTile(title: Text(s.$2), onTap: () => open(context, s.$1)),
-          const Padding(padding: EdgeInsets.all(12), child: Text('Word meanings: Quran Foundation', style: TextStyle(fontSize: 12))),
+          const Padding(padding: EdgeInsets.all(12), child: Text('Word meanings: Quran.com', style: TextStyle(fontSize: 12))),
         ]),
       );
 }
@@ -250,9 +277,12 @@ class _BuildState extends State<BuildGame> {
             LinearProgressIndicator(value: level / builds.length),
             const SizedBox(height: 16),
             Text('Build: "$say"', textAlign: TextAlign.center, style: const TextStyle(fontSize: 22)),
-            Text(picked.isEmpty ? '…' : picked.join(), textDirection: TextDirection.rtl, textAlign: TextAlign.center, style: big),
+            Container(height: 140, alignment: Alignment.center, child: Text(picked.isEmpty ? '…' : picked.join(), textDirection: TextDirection.rtl, style: big)),
             Wrap(textDirection: TextDirection.rtl, alignment: WrapAlignment.center, spacing: 12, children: [
-              for (var i = 0; i < tiles.length; i++) ActionChip(label: Text(tiles[i], style: big), onPressed: () => tap(i)),
+              for (var i = 0; i < tiles.length; i++) OutlinedButton(
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(90, 120), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                    onPressed: () => tap(i),
+                    child: Text(tiles[i], textDirection: TextDirection.rtl, style: const TextStyle(fontFamily: 'AmiriQuran', fontSize: 36, height: 2.4))),
             ]),
             const SizedBox(height: 16),
             Text(tiles.isEmpty ? 'It means: $meaning' : hint, textAlign: TextAlign.center, style: const TextStyle(fontSize: 18)),

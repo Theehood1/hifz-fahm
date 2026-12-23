@@ -1,5 +1,12 @@
 # Hifz & Fahm
 
+## v2.23.1
+- Understand: choose the meaning and get it marked
+
+## v2.23.0
+- Quizzes mark your answer right or wrong
+- Fixed overlapping Arabic letters and Words in context
+
 ## v2.22.0
 - Arabic: roots, grammar lessons, understand ayahs
 

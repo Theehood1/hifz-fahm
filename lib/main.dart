@@ -23,7 +23,7 @@ part 'modules/home/tools_page.dart';
 part 'modules/memorise/learn_tab.dart';
 part 'modules/settings/settings_tab.dart';
 
-const version = String.fromEnvironment('VERSION', defaultValue: '2.22.0');
+const version = String.fromEnvironment('VERSION', defaultValue: '2.23.1');
 const repo = String.fromEnvironment('REPO');
 const gaps = [1, 3, 7, 14, 30];
 const green = Color(0xFF14664F);

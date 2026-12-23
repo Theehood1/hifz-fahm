@@ -85,7 +85,8 @@ class AyahGuess extends StatefulWidget {
 class _GuessState extends State<AyahGuess> {
   late final Future<dynamic> data = cached('guess_${widget.surah}', 'https://api.alquran.cloud/v1/surah/${widget.surah}/editions/quran-uthmani,en.sahih');
   int at = 0;
-  bool shown = false;
+  String? picked;
+  List<String> choices = [];
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -95,18 +96,43 @@ class _GuessState extends State<AyahGuess> {
             builder: (_, s) {
               if (!s.hasData) return Center(child: Text(s.hasError ? 'Connect to the internet to load this surah.' : 'Loading…'));
               final arabic = s.data['data'][0]['ayahs'] as List;
-              return ListView(padding: const EdgeInsets.all(16), children: [
+              final meanings = [for (final m in s.data['data'][1]['ayahs']) '${m['text']}'];
+              final right = meanings[at];
+              if (choices.isEmpty) choices = [right, ...(meanings.toSet().toList()..remove(right)..shuffle()).take(3)]..shuffle();
+              return SafeArea(
+                  child: ListView(padding: const EdgeInsets.all(16), children: [
                 Text('Ayah ${at + 1} of ${arabic.length}: what does it mean?'),
                 Text(arabic[at]['text'], textDirection: TextDirection.rtl, textAlign: TextAlign.center, style: ar),
                 const SizedBox(height: 16),
-                if (shown) Text(s.data['data'][1]['ayahs'][at]['text'], textAlign: TextAlign.center, style: const TextStyle(fontSize: 18)),
-                FilledButton(
-                    onPressed: () => setState(() {
-                          if (shown) at = (at + 1) % arabic.length;
-                          shown = !shown;
-                        }),
-                    child: Text(shown ? 'Next ayah' : 'Show meaning')),
-              ]);
+                for (final c in choices)
+                  Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.all(14),
+                              backgroundColor: picked == null
+                                  ? null
+                                  : c == right
+                                      ? Colors.green.withAlpha(90)
+                                      : c == picked
+                                          ? Colors.red.withAlpha(90)
+                                          : null),
+                          onPressed: () {
+                            if (picked == null) setState(() => picked = c);
+                          },
+                          child: Text(c, textAlign: TextAlign.center))),
+                if (picked != null) ...[
+                  Text(picked == right ? 'Correct!' : 'Wrong. The right meaning is in green.', textAlign: TextAlign.center),
+                  const SizedBox(height: 10),
+                  FilledButton(
+                      onPressed: () => setState(() {
+                            at = (at + 1) % arabic.length;
+                            picked = null;
+                            choices = [];
+                          }),
+                      child: const Text('Next ayah')),
+                ],
+              ]));
             }),
       );
 }
