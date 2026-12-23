@@ -8,8 +8,11 @@ import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'recite.dart';
+import 'more.dart';
+import 'offline.dart';
+import 'reminder.dart';
 
-const version = String.fromEnvironment('VERSION', defaultValue: '2.5.0');
+const version = String.fromEnvironment('VERSION', defaultValue: '2.8.0');
 const repo = String.fromEnvironment('REPO');
 const gaps = [1, 3, 7, 14, 30];
 const green = Color(0xFF14664F);
@@ -42,6 +45,7 @@ class _HomeState extends State<Home> {
   List<dynamic> names = [];
   Map<int, String> tafsir = {};
   List<dynamic> translit = [];
+  List<dynamic> swahili = [];
   Set<int> hidden = {};
   int surah = 1, i = 0, left = 0, reps = 5, tab = 0;
   bool recording = false;
@@ -73,6 +77,7 @@ class _HomeState extends State<Home> {
     progress = jsonDecode(prefs!.getString('progress') ?? '{}');
     reps = prefs!.getInt('reps') ?? 5;
     themeMode.value = ThemeMode.values[prefs!.getInt('theme') ?? 0];
+    await initAudio();
     checkUpdate();
     loadNames();
     final last = (prefs!.getString('last') ?? '1:0').split(':');
@@ -117,6 +122,19 @@ class _HomeState extends State<Home> {
     } catch (_) {}
   }
 
+  Future<void> loadSwahili(int n) async {
+    try {
+      var saved = prefs!.getString('w$n');
+      if (saved == null) {
+        final r = await http.get(Uri.parse('https://api.alquran.cloud/v1/surah/$n/sw.barwani'));
+        if (r.statusCode != 200) return;
+        saved = jsonEncode([for (final a in jsonDecode(utf8.decode(r.bodyBytes))['data']['ayahs']) a['text']]);
+        await prefs!.setString('w$n', saved);
+      }
+      if (mounted && surah == n) setState(() => swahili = jsonDecode(saved!));
+    } catch (_) {}
+  }
+
   Future<void> loadTafsir(int n) async {
     try {
       var saved = prefs!.getString('t$n');
@@ -141,10 +159,12 @@ class _HomeState extends State<Home> {
       ayahs = [];
       tafsir = {};
       translit = [];
+      swahili = [];
       message = 'Loading…';
     });
     loadTafsir(n);
     loadTranslit(n);
+    loadSwahili(n);
     try {
       var saved = prefs!.getString('s$n');
       if (saved == null) {
@@ -189,7 +209,7 @@ class _HomeState extends State<Home> {
 
   Future<void> playAyah() async {
     try {
-      await player.play(UrlSource(ayahs[i]['au']));
+      await player.play(audioSource(ayahs[i]['au']));
     } catch (_) {
       setState(() {
         left = 0;
@@ -309,6 +329,29 @@ class _HomeState extends State<Home> {
                   final p = due.first.split(':');
                   openAt(int.parse(p[0]), int.parse(p[1]) - 1);
                 })),
+      Card(
+          child: ListTile(
+              leading: const Icon(Icons.repeat),
+              title: const Text('Repeat a range of ayahs'),
+              subtitle: Text(name),
+              onTap: ayahs.isEmpty ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => RangeRepeat(name: name, ayahs: ayahs))))),
+      Card(
+          child: ListTile(
+              leading: const Icon(Icons.bar_chart),
+              title: const Text('My progress and backup'),
+              onTap: prefs == null
+                  ? null
+                  : () async {
+                      await Navigator.push(context, MaterialPageRoute(builder: (_) => Progress(prefs: prefs!, names: names)));
+                      setState(() => progress = jsonDecode(prefs!.getString('progress') ?? '{}'));
+                    })),
+      Download(key: ValueKey('$surah:${ayahs.length}'), name: name, ayahs: ayahs),
+      Card(
+          child: ListTile(
+              leading: const Icon(Icons.quiz),
+              title: const Text('Meaning quiz'),
+              subtitle: Text(name),
+              onTap: ayahs.isEmpty ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => Quiz(name: name, ayahs: ayahs))))),
       const Padding(padding: EdgeInsets.all(8), child: Text('Short surahs')),
       Wrap(spacing: 8, children: [
         for (final n in [1, 103, 108, 110, 112, 113, 114])
@@ -331,6 +374,18 @@ class _HomeState extends State<Home> {
           subtitle: const Text('A reading aid. Follow the audio for correct sounds.'),
           value: prefs!.getBool('showTr') ?? false,
           onChanged: (v) => setState(() => prefs!.setBool('showTr', v))),
+      SwitchListTile(title: const Text('Swahili translation (Al-Barwani)'), value: prefs!.getBool('showSw') ?? false, onChanged: (v) => setState(() => prefs!.setBool('showSw', v))),
+      SwitchListTile(
+          title: const Text('Daily reminder'),
+          subtitle: const Text('About every 24 hours from when you switch it on'),
+          value: prefs!.getBool('remind') ?? false,
+          onChanged: (v) async {
+            final ok = await setReminder(v);
+            if (ok) await prefs!.setBool('remind', v);
+            if (!context.mounted) return;
+            setState(() {});
+            if (!ok) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Allow notifications in your phone settings.')));
+          }),
       const Text('Theme'),
       SegmentedButton<ThemeMode>(
           segments: const [
@@ -411,6 +466,8 @@ class _HomeState extends State<Home> {
           if ((prefs!.getBool('showTr') ?? false) && i < translit.length)
             Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(translit[i], style: const TextStyle(fontStyle: FontStyle.italic))),
           if (prefs!.getBool('showEn') ?? true) Text(ayahs[i]['en']),
+          if ((prefs!.getBool('showSw') ?? false) && i < swahili.length)
+            Padding(padding: const EdgeInsets.only(top: 8), child: Text(swahili[i])),
           ExpansionTile(
             key: ValueKey('$surah:$i'),
             title: const Text('Tafsir: Al-Mukhtasar'),

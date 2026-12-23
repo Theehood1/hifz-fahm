@@ -1,5 +1,17 @@
 # Hifz & Fahm
 
+## v2.8.0
+- Optional daily reminder (Settings)
+
+## v2.7.0
+- Download a surah’s audio for offline listening
+- Meaning quiz
+
+## v2.6.0
+- Repeat a range of ayahs, with speed control
+- Progress page, backup and restore
+- Swahili translation (Al-Barwani)
+
 ## v2.5.0
 - Optional English transliteration (Settings)
 

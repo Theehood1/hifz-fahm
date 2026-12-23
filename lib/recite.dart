@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'offline.dart';
 
 // Letters only, so that spelling differences are not counted as mistakes.
 String plain(String w) => w
@@ -185,7 +186,7 @@ class _ReciteState extends State<Recite> {
         rows.add(ListTile(
           title: Text.rich(TextSpan(children: spans), textDirection: TextDirection.rtl, style: const TextStyle(fontFamily: 'AmiriQuran', fontSize: 26, height: 2)),
           subtitle: Text('Ayah ${k + 1}'),
-          trailing: wrong && !recording ? IconButton(icon: const Icon(Icons.volume_up), onPressed: () => player.play(UrlSource(widget.ayahs[k]['au']))) : null,
+          trailing: wrong && !recording ? IconButton(icon: const Icon(Icons.volume_up), onPressed: () => player.play(audioSource(widget.ayahs[k]['au']))) : null,
         ));
       }
     }

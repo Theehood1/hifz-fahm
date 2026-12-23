@@ -26,6 +26,13 @@ jobs:
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO"/>\n    <application|' $M
           sed -i 's|android:label="hifzfahm"|android:label="Hifz \&amp; Fahm"|' $M
+      - name: Reminder setup
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n    <application|' $M
+          P=com.dexterous.flutterlocalnotifications
+          sed -i "s|</application>|<receiver android:exported=\"false\" android:name=\"$P.ScheduledNotificationReceiver\"/>\n        <receiver android:exported=\"false\" android:name=\"$P.ScheduledNotificationBootReceiver\"><intent-filter><action android:name=\"android.intent.action.BOOT_COMPLETED\"/><action android:name=\"android.intent.action.MY_PACKAGE_REPLACED\"/></intent-filter></receiver>\n    </application>|" $M
+          printf '\nandroid {\n    compileOptions {\n        isCoreLibraryDesugaringEnabled = true\n    }\n}\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n' >> android/app/build.gradle.kts
       - name: Arabic font
         run: |
           mkdir -p fonts
