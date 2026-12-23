@@ -1,5 +1,9 @@
 # Hifz & Fahm
 
+## v2.13.0
+- Quran screen plays one continuous recording per surah (mp3quran.net), with pause and seek
+- Download the whole Quran again for the new recordings
+
 ## v2.12.0
 - Quran screen: ayahs now play back to back without loading pauses
 

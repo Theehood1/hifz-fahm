@@ -18,28 +18,36 @@ class QuranPage extends StatefulWidget {
 class _QuranState extends State<QuranPage> {
   final player = AudioPlayer();
   int? surah;
-  int ayah = 0, saved = 0;
+  int first = 1, saved = 0;
   bool downloading = false;
   String message = '';
 
-  String link(int n) => 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/$n.mp3';
+  // One continuous recording per surah, from mp3quran.net.
+  static const servers = {
+    'ar.alafasy': 'server8.mp3quran.net/afs',
+    'ar.husary': 'server13.mp3quran.net/husr',
+    'ar.minshawi': 'server10.mp3quran.net/minsh',
+    'ar.abdulbasitmurattal': 'server7.mp3quran.net/basit',
+    'ar.abdurrahmaansudais': 'server11.mp3quran.net/sds',
+    'ar.mahermuaiqly': 'server12.mp3quran.net/maher',
+    'ar.hudhaify': 'server9.mp3quran.net/hthfi',
+  };
+
+  String pad(int n) => '$n'.padLeft(3, '0');
+  String link(int n) => 'https://${servers[reciter]}/${pad(n)}.mp3';
+  File file(int n) => File('$audioDir/full_${reciter}_${pad(n)}.mp3');
   String name(int s) => widget.names.length == 114 ? widget.names[s - 1] : 'Surah $s';
+  String clock(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
   @override
   void initState() {
     super.initState();
     count();
     player.currentIndexStream.listen((k) {
-      if (mounted && surah != null && k != null) setState(() => ayah = k);
+      if (mounted && surah != null && k != null) setState(() => surah = first + k);
     });
     player.processingStateStream.distinct().listen((state) {
-      if (state != ProcessingState.completed || surah == null) return;
-      if (surah! < 114 && (widget.prefs.getBool('autoQuran') ?? true)) {
-        surah = surah! + 1;
-        play();
-      } else {
-        stop();
-      }
+      if (state == ProcessingState.completed && surah != null) stop();
     });
     player.errorStream.listen((_) => fail());
   }
@@ -52,25 +60,21 @@ class _QuranState extends State<QuranPage> {
 
   void count() {
     saved = 0;
-    for (var n = 1; n <= 6236; n++) {
-      if (local(chosen(link(n))).existsSync()) saved++;
+    for (var n = 1; n <= 114; n++) {
+      if (file(n).existsSync()) saved++;
     }
   }
 
-  // The whole surah is one playlist, so the player prepares the next ayah early.
   Future<void> play() async {
     final s = surah!;
-    final before = counts.take(s - 1).fold(0, (a, b) => a + b);
-    setState(() {
-      ayah = 0;
-      message = '';
-    });
+    first = s;
+    final last = (widget.prefs.getBool('autoQuran') ?? true) ? 114 : s;
+    setState(() => message = '');
     try {
       await player.setAudioSources([
-        for (var n = before + 1; n <= before + counts[s - 1]; n++)
-          local(chosen(link(n))).existsSync() ? AudioSource.file(local(chosen(link(n))).path) : AudioSource.uri(Uri.parse(chosen(link(n))))
+        for (var n = s; n <= last; n++) file(n).existsSync() ? AudioSource.file(file(n).path) : AudioSource.uri(Uri.parse(link(n)))
       ], initialIndex: 0, initialPosition: Duration.zero);
-      if (mounted && surah == s) player.play();
+      if (mounted && surah != null && first == s) player.play();
     } on PlayerInterruptedException {
       // Another surah was chosen while this one was loading.
     } catch (_) {
@@ -95,14 +99,14 @@ class _QuranState extends State<QuranPage> {
     });
     final client = http.Client();
     try {
-      for (var n = 1; n <= 6236 && mounted && downloading; n++) {
-        final url = chosen(link(n));
-        final file = local(url);
-        if (file.existsSync()) continue;
-        final r = await client.get(Uri.parse(url)).timeout(const Duration(seconds: 60));
+      for (var n = 1; n <= 114 && mounted && downloading; n++) {
+        if (file(n).existsSync()) continue;
+        final r = await client.send(http.Request('GET', Uri.parse(link(n)))).timeout(const Duration(seconds: 60));
         if (r.statusCode != 200) throw '';
-        final part = await File('${file.path}.part').writeAsBytes(r.bodyBytes);
-        await part.rename(file.path);
+        final part = File('${file(n).path}.part');
+        // Written piece by piece because long surahs are large.
+        await r.stream.timeout(const Duration(seconds: 60)).pipe(part.openWrite());
+        await part.rename(file(n).path);
         saved++;
         if (mounted) setState(() {});
       }
@@ -122,8 +126,12 @@ class _QuranState extends State<QuranPage> {
             ]));
     if (yes != true) return;
     await stop();
+    for (var n = 1; n <= 114; n++) {
+      if (file(n).existsSync()) file(n).deleteSync();
+    }
+    // Also remove single-ayah files from earlier downloads.
     for (var n = 1; n <= 6236; n++) {
-      final f = local(chosen(link(n)));
+      final f = local(chosen('https://cdn.islamic.network/quran/audio/128/ar.alafasy/$n.mp3'));
       if (f.existsSync()) f.deleteSync();
     }
     if (mounted) setState(() => saved = 0);
@@ -134,7 +142,32 @@ class _QuranState extends State<QuranPage> {
         appBar: AppBar(title: const Text('Quran')),
         bottomNavigationBar: surah == null
             ? null
-            : SafeArea(child: ListTile(title: Text('${name(surah!)}, ayah ${ayah + 1}'), trailing: IconButton(icon: const Icon(Icons.stop), onPressed: stop))),
+            : SafeArea(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                StreamBuilder<Duration>(
+                    stream: player.positionStream,
+                    builder: (_, snap) {
+                      final total = player.duration ?? Duration.zero;
+                      final at = snap.data ?? Duration.zero;
+                      return Column(mainAxisSize: MainAxisSize.min, children: [
+                        Slider(
+                            max: total.inMilliseconds + 1.0,
+                            value: at.inMilliseconds.clamp(0, total.inMilliseconds).toDouble(),
+                            onChanged: (v) => player.seek(Duration(milliseconds: v.toInt()))),
+                        Text('${clock(at)} / ${clock(total)}'),
+                      ]);
+                    }),
+                ListTile(
+                    title: Text(name(surah!)),
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      StreamBuilder<bool>(
+                          stream: player.playingStream,
+                          builder: (_, snap) => IconButton(
+                              icon: Icon(snap.data == true ? Icons.pause : Icons.play_arrow),
+                              onPressed: () => player.playing ? player.pause() : player.play())),
+                      IconButton(icon: const Icon(Icons.stop), onPressed: stop),
+                    ])),
+              ])),
         body: Column(children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -151,13 +184,13 @@ class _QuranState extends State<QuranPage> {
                           await widget.prefs.setString('reciter', r);
                           setState(count);
                         }),
-              LinearProgressIndicator(value: saved / 6236),
-              Text('$saved of 6236 ayahs saved. The whole Quran needs about 1 to 2 GB. Use Wi-Fi and keep this screen open.'),
+              LinearProgressIndicator(value: saved / 114),
+              Text('$saved of 114 surahs saved. The whole Quran needs about 1 to 2 GB. Use Wi-Fi and keep this screen open.'),
               Wrap(spacing: 8, children: [
                 FilledButton(
-                    onPressed: saved == 6236 ? null : downloading ? () => setState(() => downloading = false) : download,
-                    child: Text(saved == 6236 ? 'Saved offline' : downloading ? 'Pause' : 'Download whole Quran')),
-                if (saved > 0 && !downloading) TextButton(onPressed: delete, child: const Text('Delete audio')),
+                    onPressed: saved == 114 ? null : downloading ? () => setState(() => downloading = false) : download,
+                    child: Text(saved == 114 ? 'Saved offline' : downloading ? 'Pause' : 'Download whole Quran')),
+                if (!downloading) TextButton(onPressed: delete, child: const Text('Delete audio')),
               ]),
               SwitchListTile(
                   title: const Text('Auto next surah'),
