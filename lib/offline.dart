@@ -19,11 +19,20 @@ const reciters = {
   'ar.abdurrahmaansudais': ('As-Sudais', 64),
   'ar.mahermuaiqly': ('Maher Al-Muaiqly', 128),
   'ar.hudhaify': ('Al-Hudhaify', 128),
+  'ar.ahmedajamy': ('Ahmed Al-Ajmy', 128),
+  'ar.muhammadayyoub': ('Muhammad Ayyub', 128),
+  'ar.saoodshuraym': ('Saud Al-Shuraim', 64),
+  // Full surahs only (bitrate 0): Learn uses Alafasy for single ayahs.
+  'ghamdi': ('Saad Al-Ghamdi', 0),
+  'qatami': ('Nasser Al-Qatami', 0),
 };
 String reciter = 'ar.alafasy';
 
 // Saved ayah links end in the ayah's number (1 to 6236), so any reciter can be built from them.
-String chosen(String url) => 'https://cdn.islamic.network/quran/audio/${reciters[reciter]!.$2}/$reciter/${url.split('/').last}';
+String chosen(String url) {
+  final kbps = reciters[reciter]!.$2;
+  return 'https://cdn.islamic.network/quran/audio/${kbps == 0 ? 128 : kbps}/${kbps == 0 ? 'ar.alafasy' : reciter}/${url.split('/').last}';
+}
 
 // Alafasy keeps the old file names, so earlier downloads still work.
 File local(String url) {

@@ -1,5 +1,15 @@
 # Hifz & Fahm
 
+## v2.15.0
+- Mushaf page view (604 pages) with optional tajweed colours
+- Daily reading goal
+- Five more reciters (12 in total)
+
+## v2.14.0
+- Read along while listening: Arabic, transliteration, English or Kiswahili, ayah highlighting
+- Modern, Paper and Dark reading themes; playback speed
+- Duas from the Quran by category
+
 ## v2.13.0
 - Quran screen plays one continuous recording per surah (mp3quran.net), with pause and seek
 - Download the whole Quran again for the new recordings

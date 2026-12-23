@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'offline.dart';
+import 'reader.dart';
+import 'duas.dart';
+import 'mushaf.dart';
 
 const counts = [7,286,200,176,120,165,206,75,129,109,123,111,43,52,99,128,111,110,98,135,112,78,118,64,77,227,93,88,69,60,34,30,73,54,45,83,182,88,75,85,54,53,89,59,37,35,38,29,18,45,60,49,62,55,78,96,29,22,24,13,14,11,11,18,12,12,30,52,52,44,28,28,20,56,40,31,50,40,46,42,29,19,36,25,22,17,19,26,30,20,15,21,11,8,8,19,5,8,8,11,11,8,3,9,5,4,7,3,6,3,5,4,5,6];
 
@@ -31,6 +34,11 @@ class _QuranState extends State<QuranPage> {
     'ar.abdurrahmaansudais': 'server11.mp3quran.net/sds',
     'ar.mahermuaiqly': 'server12.mp3quran.net/maher',
     'ar.hudhaify': 'server9.mp3quran.net/hthfi',
+    'ar.ahmedajamy': 'server10.mp3quran.net/ajm/128',
+    'ar.muhammadayyoub': 'server8.mp3quran.net/ayyub',
+    'ar.saoodshuraym': 'server7.mp3quran.net/shur',
+    'ghamdi': 'server7.mp3quran.net/s_gmd',
+    'qatami': 'server6.mp3quran.net/qtm',
   };
 
   String pad(int n) => '$n'.padLeft(3, '0');
@@ -82,6 +90,12 @@ class _QuranState extends State<QuranPage> {
     }
   }
 
+  Future<void> read(int from) async {
+    await Navigator.push(context,
+        MaterialPageRoute(builder: (_) => ReaderPage(player: player, first: from, prefs: widget.prefs, names: widget.names, server: servers[reciter]!)));
+    if (mounted) setState(() {});
+  }
+
   Future<void> fail() async {
     await stop();
     if (mounted) setState(() => message = 'Could not play. Check your internet or download the audio.');
@@ -130,7 +144,7 @@ class _QuranState extends State<QuranPage> {
       if (file(n).existsSync()) file(n).deleteSync();
     }
     // Also remove single-ayah files from earlier downloads.
-    for (var n = 1; n <= 6236; n++) {
+    for (var n = 1; n <= 6236 && reciters[reciter]!.$2 != 0; n++) {
       final f = local(chosen('https://cdn.islamic.network/quran/audio/128/ar.alafasy/$n.mp3'));
       if (f.existsSync()) f.deleteSync();
     }
@@ -139,7 +153,15 @@ class _QuranState extends State<QuranPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Quran')),
+        appBar: AppBar(title: const Text('Quran'), actions: [
+          TextButton(
+              onPressed: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => MushafPage(prefs: widget.prefs)));
+                if (mounted) setState(() {});
+              },
+              child: const Text('Mushaf')),
+          TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DuasPage())), child: const Text('Duas')),
+        ]),
         bottomNavigationBar: surah == null
             ? null
             : SafeArea(
@@ -159,6 +181,8 @@ class _QuranState extends State<QuranPage> {
                     }),
                 ListTile(
                     title: Text(name(surah!)),
+                    subtitle: const Text('Tap to read along'),
+                    onTap: () => read(first),
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                       StreamBuilder<bool>(
                           stream: player.playingStream,
@@ -184,6 +208,13 @@ class _QuranState extends State<QuranPage> {
                           await widget.prefs.setString('reciter', r);
                           setState(count);
                         }),
+              Row(children: [
+                Expanded(child: Text('Reading today: ${(widget.prefs.getInt(today()) ?? 0) ~/ 60} of ${widget.prefs.getInt('goal') ?? 5} mins')),
+                DropdownButton<int>(
+                    value: widget.prefs.getInt('goal') ?? 5,
+                    items: [for (final g in [5, 10, 20, 30]) DropdownMenuItem(value: g, child: Text('Goal $g'))],
+                    onChanged: (g) => setState(() => widget.prefs.setInt('goal', g!))),
+              ]),
               LinearProgressIndicator(value: saved / 114),
               Text('$saved of 114 surahs saved. The whole Quran needs about 1 to 2 GB. Use Wi-Fi and keep this screen open.'),
               Wrap(spacing: 8, children: [
@@ -210,6 +241,7 @@ class _QuranState extends State<QuranPage> {
                       onTap: () {
                         surah = k + 1;
                         play();
+                        read(k + 1);
                       }))),
         ]),
       );
