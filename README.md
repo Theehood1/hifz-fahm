@@ -1,5 +1,8 @@
 # Hifz & Fahm
 
+## v2.18.0
+- Slower, closer auto-scroll estimate; tap an ayah to sync it
+
 ## v2.17.0
 - Dua categories with search and favourites
 - Reciter grid with many more reciters

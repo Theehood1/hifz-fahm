@@ -47,18 +47,59 @@ class _ReaderState extends State<ReaderPage> {
   String message = '';
   bool estimated = false, follow = true;
 
-  // No timing data: share the surah's length out by the letters in each ayah.
+  // No timing data: estimate from the text, corrected by the ayahs the reader taps.
+  List<int>? sizes;
+  String get syncKey => 'sync_${widget.server}_$surah';
+  Map<String, dynamic> get marks => jsonDecode(widget.prefs.getString(syncKey) ?? '{}');
+
   List<dynamic> estimate(Duration? total) {
     if (total == null || text.isEmpty) return [];
-    final sizes = [for (final a in text[0]['ayahs']) (a['text'] as String).replaceAllMapped(mark, (m) => m[2]!).replaceAll(RegExp(r'[\u064B-\u065F\u0670\u06D6-\u06ED ]'), '').length];
-    final all = sizes.fold(0, (a, b) => a + b);
-    var before = 0;
-    final out = <dynamic>[];
-    for (var k = 0; k < sizes.length; k++) {
-      out.add({'ayah': k + 1, 'start_time': total.inMilliseconds * before ~/ all});
-      before += sizes[k];
+    // Letters, plus extra for long madd and for the pause after each ayah.
+    sizes ??= [
+      for (final a in text[0]['ayahs'])
+        () {
+          final t = (a['text'] as String).replaceAllMapped(mark, (m) => m[2]!);
+          return t.replaceAll(RegExp(r'[\u064B-\u065F\u0670\u06D6-\u06ED ]'), '').length + 5 * '\u0653'.allMatches(t).length + 8;
+        }()
+    ];
+    const lead = 20; // most recordings open with a few words before ayah 1
+    final at = <int>[lead];
+    for (final n in sizes!) {
+      at.add(at.last + n);
     }
-    return out;
+    final points = <(int, int)>[(0, 0)];
+    final saved = marks;
+    for (var k = 0; k < sizes!.length; k++) {
+      final ms = saved['${k + 1}'] as int?;
+      if (ms != null && ms > points.last.$2 && ms < total.inMilliseconds) points.add((at[k], ms));
+    }
+    points.add((at.last, total.inMilliseconds));
+    var p = 0;
+    return [
+      for (var k = 0; k < sizes!.length; k++)
+        () {
+          while (points[p + 1].$1 < at[k]) {
+            p++;
+          }
+          final (w0, t0) = points[p];
+          final (w1, t1) = points[p + 1];
+          return {'ayah': k + 1, 'start_time': t0 + (t1 - t0) * (at[k] - w0) ~/ (w1 - w0)};
+        }()
+    ];
+  }
+
+  // Tap an ayah as it starts, to line the scrolling up with the voice.
+  void sync(int n) {
+    final ms = widget.player.position.inMilliseconds;
+    final saved = marks..removeWhere((k, v) => (int.parse(k) < n && v >= ms) || (int.parse(k) > n && v <= ms));
+    saved['$n'] = ms;
+    widget.prefs.setString(syncKey, jsonEncode(saved));
+    setState(() {
+      current = n;
+      follow = true;
+      times = estimate(widget.player.duration);
+    });
+    reveal();
   }
 
   void reveal() {
@@ -109,6 +150,7 @@ class _ReaderState extends State<ReaderPage> {
       times = [];
       current = 0;
       estimated = false;
+      sizes = null;
       follow = true;
       message = 'Loading…';
     });
@@ -134,7 +176,7 @@ class _ReaderState extends State<ReaderPage> {
       if (mounted && s == surah) {
         setState(() {
           estimated = true;
-          message = 'No exact timing for this reciter or surah, so scrolling is approximate.';
+          message = 'No exact timing here. While it plays, tap each ayah as it starts if the scrolling is off. Your taps are saved.';
         });
       }
     }
@@ -207,7 +249,9 @@ class _ReaderState extends State<ReaderPage> {
           if (message.isNotEmpty) Text(message, style: TextStyle(color: ink)),
           if (text.isNotEmpty)
             for (var k = 0; k < keys.length; k++)
-              Container(
+              GestureDetector(
+                onTap: estimated && p.playing ? () => sync(k + 1) : null,
+                child: Container(
                 key: keys[k],
                 padding: const EdgeInsets.all(12),
                 color: current == k + 1 ? mark : null,
@@ -217,6 +261,7 @@ class _ReaderState extends State<ReaderPage> {
                   const SizedBox(height: 6),
                   Text(text[2]['ayahs'][k]['text'], style: TextStyle(color: ink, fontSize: 16)),
                 ]),
+              ),
               ),
         ]),
       ),
