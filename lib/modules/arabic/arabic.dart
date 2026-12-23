@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../memorise/words.dart';
+import 'levels.dart';
 
 const letters = 'ا Alif,ب Ba,ت Ta,ث Tha,ج Jim,ح Ha,خ Kha,د Dal,ذ Dhal,ر Ra,ز Zay,س Sin,ش Shin,ص Sad,ض Dad,ط Taa,ظ Zaa,ع Ayn,غ Ghayn,ف Fa,ق Qaf,ك Kaf,ل Lam,م Mim,ن Nun,ه Haa,و Waw,ي Ya';
 const common = 'مِنْ from,فِي in,عَلَىٰ on,إِلَىٰ to,عَنْ about,مَعَ with,لَا no / not,مَا what / not,إِنَّ indeed,أَنْ that,قَالَ he said,كَانَ he was,ٱللَّه Allah,رَبّ Lord,هُوَ he,هُمْ they,أَنْتَ you,نَحْنُ we,ٱلَّذِي the one who,هَٰذَا this,ذَٰلِكَ that one,كُلّ every / all,يَوْم day,أَرْض earth,سَمَاء sky,نَاس people,كِتَاب book,رَسُول messenger,عَذَاب punishment,جَنَّة garden / paradise';
@@ -46,8 +47,13 @@ class _ArabicState extends State<ArabicPage> {
           ? const SizedBox()
           : ListView(padding: const EdgeInsets.all(12), children: [
               card(Icons.abc, '1. Letters', 'Names and vowel marks', const LettersPage()),
+              card(Icons.link, 'Join letters', 'How shapes change in a word', const JoinPage()),
+              card(Icons.extension, 'Build the word', '${prefs!.getInt('ar_points') ?? 0} points', BuildGame(prefs: prefs!)),
               card(Icons.style, '2. Common words', '$known of ${pairs(common).length} learned', Cards(prefs: prefs!, words: pairs(common), title: 'Common words')),
               card(Icons.menu_book, '3. Words in context', 'Short surahs, word by word', ContextPage(prefs: prefs!)),
+              card(Icons.account_tree, '4. How words are built', 'Roots and attached words', const RootsPage()),
+              card(Icons.school, '5. Grammar', 'Short lessons with a question', const GrammarPage()),
+              card(Icons.lightbulb, '6. Understand', 'Guess the ayah, then check', const UnderstandPage()),
             ]),
     );
   }
@@ -158,4 +164,107 @@ class ContextPage extends StatelessWidget {
           const Padding(padding: EdgeInsets.all(12), child: Text('Word meanings: Quran Foundation', style: TextStyle(fontSize: 12))),
         ]),
       );
+}
+
+class JoinPage extends StatelessWidget {
+  const JoinPage({super.key});
+  @override
+  Widget build(BuildContext context) {
+    const big = TextStyle(fontFamily: 'AmiriQuran', fontSize: 28, height: 2);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Join letters')),
+      body: ListView(padding: const EdgeInsets.all(12), children: [
+        const Text('Arabic is read from right to left. Most letters change shape to hold hands with their neighbours. Six never join to the letter after them: ا د ذ ر ز و'),
+        const SizedBox(height: 8),
+        for (final l in pairs(letters))
+          Card(
+              child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Row(textDirection: TextDirection.rtl, mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+                    for (final (label, shape) in [
+                      ('Alone', l.$1),
+                      ('Start', 'ادذرزو'.contains(l.$1) ? l.$1 : '${l.$1}ـ'),
+                      ('Middle', 'ادذرزو'.contains(l.$1) ? 'ـ${l.$1}' : 'ـ${l.$1}ـ'),
+                      ('End', 'ـ${l.$1}'),
+                    ])
+                      Column(children: [Text(shape, textDirection: TextDirection.rtl, style: big), Text(label, style: const TextStyle(fontSize: 11))]),
+                  ]))),
+      ]),
+    );
+  }
+}
+
+// Letters in reading order, how to say the word, and its meaning. Easiest first.
+const builds = [
+  ('مِ نْ', 'min', 'from'), ('قُ لْ', 'qul', 'say'), ('هُ وَ', 'huwa', 'he'), ('رَ بِّ', 'rabbi', 'Lord'),
+  ('أَ حَ دٌ', 'ahadun', 'one'), ('كَ تَ بَ', 'kataba', 'he wrote'), ('خَ لَ قَ', 'khalaqa', 'he created'), ('نُ و رٌ', 'nurun', 'light'),
+  ('عَ بْ دٌ', 'abdun', 'servant'), ('قَ لْ بٌ', 'qalbun', 'heart'), ('يَ وْ مِ', 'yawmi', 'day'), ('حَ مْ دُ', 'hamdu', 'praise'),
+  ('مَ لِ كِ', 'maliki', 'king / master'), ('نَ ا سِ', 'naasi', 'people'), ('فَ لَ قِ', 'falaqi', 'daybreak'), ('صَ مَ دُ', 'samadu', 'the eternal refuge'),
+];
+
+class BuildGame extends StatefulWidget {
+  const BuildGame({super.key, required this.prefs});
+  final SharedPreferences prefs;
+  @override
+  State<BuildGame> createState() => _BuildState();
+}
+
+class _BuildState extends State<BuildGame> {
+  late int level = (widget.prefs.getInt('ar_level') ?? 0) % builds.length;
+  late List<String> parts, tiles;
+  final picked = <String>[];
+  String hint = 'Tap the letters in reading order.';
+
+  @override
+  void initState() {
+    super.initState();
+    start();
+  }
+
+  void start() {
+    parts = builds[level].$1.split(' ');
+    tiles = [...parts]..shuffle();
+    picked.clear();
+    hint = 'Tap the letters in reading order.';
+  }
+
+  void tap(int i) => setState(() {
+        if (tiles[i] != parts[picked.length]) {
+          hint = 'Not that one. Listen to it in your head: ${builds[level].$2}';
+          return;
+        }
+        picked.add(tiles.removeAt(i));
+        hint = 'Good!';
+        if (tiles.isEmpty) widget.prefs.setInt('ar_points', (widget.prefs.getInt('ar_points') ?? 0) + 10);
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    const big = TextStyle(fontFamily: 'AmiriQuran', fontSize: 48, height: 2);
+    final (_, say, meaning) = builds[level];
+    return Scaffold(
+      appBar: AppBar(title: Text('Word ${level + 1} of ${builds.length}')),
+      body: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            LinearProgressIndicator(value: level / builds.length),
+            const SizedBox(height: 16),
+            Text('Build: "$say"', textAlign: TextAlign.center, style: const TextStyle(fontSize: 22)),
+            Text(picked.isEmpty ? '…' : picked.join(), textDirection: TextDirection.rtl, textAlign: TextAlign.center, style: big),
+            Wrap(textDirection: TextDirection.rtl, alignment: WrapAlignment.center, spacing: 12, children: [
+              for (var i = 0; i < tiles.length; i++) ActionChip(label: Text(tiles[i], style: big), onPressed: () => tap(i)),
+            ]),
+            const SizedBox(height: 16),
+            Text(tiles.isEmpty ? 'It means: $meaning' : hint, textAlign: TextAlign.center, style: const TextStyle(fontSize: 18)),
+            if (tiles.isEmpty)
+              FilledButton(
+                  onPressed: () => setState(() {
+                        level = (level + 1) % builds.length;
+                        widget.prefs.setInt('ar_level', level);
+                        start();
+                      }),
+                  child: const Text('Next word')),
+          ])),
+    );
+  }
 }

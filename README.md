@@ -1,5 +1,11 @@
 # Hifz & Fahm
 
+## v2.22.0
+- Arabic: roots, grammar lessons, understand ayahs
+
+## v2.21.0
+- Arabic: joining lesson and word-building game
+
 ## v2.20.0
 - Learn Arabic module: letters, common words, words in context
 
