@@ -1,5 +1,11 @@
 # Hifz & Fahm
 
+## v2.11.0
+- Quran screen (headphones icon): listen to any surah
+- Choose from 7 reciters
+- Download the whole Quran audio for offline listening
+- Auto next in Learn and on the Quran screen
+
 ## v2.10.0
 - Accounts (email and password)
 - Classes: teachers share a code, students join

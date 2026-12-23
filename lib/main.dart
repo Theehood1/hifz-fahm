@@ -13,8 +13,9 @@ import 'offline.dart';
 import 'reminder.dart';
 import 'words.dart';
 import 'cloud.dart';
+import 'quran.dart';
 
-const version = String.fromEnvironment('VERSION', defaultValue: '2.10.0');
+const version = String.fromEnvironment('VERSION', defaultValue: '2.11.0');
 const repo = String.fromEnvironment('REPO');
 const gaps = [1, 3, 7, 14, 30];
 const green = Color(0xFF14664F);
@@ -60,6 +61,8 @@ class _HomeState extends State<Home> {
     player.onPlayerComplete.listen((_) {
       if (--left > 0) {
         playAyah();
+      } else if (prefs?.getBool('auto') ?? false) {
+        advance();
       } else {
         setState(() => left = 0);
       }
@@ -80,6 +83,7 @@ class _HomeState extends State<Home> {
     reps = prefs!.getInt('reps') ?? 5;
     themeMode.value = ThemeMode.values[prefs!.getInt('theme') ?? 0];
     await initAudio();
+    reciter = prefs!.getString('reciter') ?? reciter;
     checkUpdate();
     loadNames();
     final last = (prefs!.getString('last') ?? '1:0').split(':');
@@ -218,6 +222,23 @@ class _HomeState extends State<Home> {
         message = 'Audio needs an internet connection.';
       });
     }
+  }
+
+  // Auto mode: go to the next ayah, then on to the next surah.
+  Future<void> advance() async {
+    if (i < ayahs.length - 1) {
+      await move(i + 1);
+    } else if (surah < 114) {
+      final next = surah + 1;
+      await load(next);
+      if (!mounted || tab != 1 || surah != next || ayahs.isEmpty || left != 0) return;
+    } else {
+      setState(() => left = 0);
+      return;
+    }
+    left = reps;
+    await playAyah();
+    if (mounted) setState(() {});
   }
 
   Future<void> listen() async {
@@ -428,6 +449,17 @@ class _HomeState extends State<Home> {
     final head = i == 0 && surah != 1 && surah != 9 && words.length > 4 ? 4 : 0;
     return Scaffold(
       appBar: AppBar(title: const Text('Hifz & Fahm'), actions: [
+        IconButton(
+            tooltip: 'Quran',
+            icon: const Icon(Icons.headphones),
+            onPressed: prefs == null
+                ? null
+                : () async {
+                    await quiet();
+                    if (!context.mounted) return;
+                    await Navigator.push(context, MaterialPageRoute(builder: (_) => QuranPage(prefs: prefs!, names: names)));
+                    setState(() {});
+                  }),
         IconButton(tooltip: 'Classes', icon: const Icon(Icons.group), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ClassPage(names: names)))),
       ]),
       bottomNavigationBar: NavigationBar(
@@ -483,11 +515,16 @@ class _HomeState extends State<Home> {
           Row(children: [
             Expanded(child: FilledButton(onPressed: listen, child: Text(left > 0 ? 'Stop' : 'Listen'))),
             const SizedBox(width: 12),
-            DropdownButton<int>(value: reps, items: [for (final n in [3, 5, 10]) DropdownMenuItem(value: n, child: Text('$n times'))], onChanged: (n) {
+            DropdownButton<int>(value: reps, items: [for (final n in [1, 3, 5, 10]) DropdownMenuItem(value: n, child: Text(n == 1 ? '1 time' : '$n times'))], onChanged: (n) {
               prefs!.setInt('reps', n!);
               setState(() => reps = n);
             }),
           ]),
+          SwitchListTile(
+              title: const Text('Auto next'),
+              subtitle: const Text('After listening, continue to the next ayah and surah'),
+              value: prefs!.getBool('auto') ?? false,
+              onChanged: (v) => setState(() => prefs!.setBool('auto', v))),
           Wrap(spacing: 8, children: [
             OutlinedButton(
                 onPressed: () => setState(() {
@@ -515,7 +552,7 @@ class _HomeState extends State<Home> {
             TextButton(onPressed: i < ayahs.length - 1 ? () => move(i + 1) : null, child: const Text('Next ayah')),
           ]),
         ],
-        const Text('Text, translation (Sahih International) and audio (Alafasy): AlQuran Cloud. Version $version', style: TextStyle(fontSize: 12)),
+        const Text('Text, translation (Sahih International) and audio: AlQuran Cloud. Version $version', style: TextStyle(fontSize: 12)),
       ]),
     );
   }

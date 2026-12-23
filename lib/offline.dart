@@ -11,9 +11,31 @@ Future<void> initAudio() async {
   audioDir = (await Directory('${d.path}/audio').create(recursive: true)).path;
 }
 
-File local(String url) => File('$audioDir/${url.split('/').last}');
+const reciters = {
+  'ar.alafasy': ('Mishary Alafasy', 128),
+  'ar.husary': ('Mahmoud Al-Husary', 128),
+  'ar.minshawi': ('Al-Minshawi', 128),
+  'ar.abdulbasitmurattal': ('Abdul Basit', 64),
+  'ar.abdurrahmaansudais': ('As-Sudais', 64),
+  'ar.mahermuaiqly': ('Maher Al-Muaiqly', 128),
+  'ar.hudhaify': ('Al-Hudhaify', 128),
+};
+String reciter = 'ar.alafasy';
 
-Source audioSource(String url) => audioDir != null && local(url).existsSync() ? DeviceFileSource(local(url).path) : UrlSource(url);
+// Saved ayah links end in the ayah's number (1 to 6236), so any reciter can be built from them.
+String chosen(String url) => 'https://cdn.islamic.network/quran/audio/${reciters[reciter]!.$2}/$reciter/${url.split('/').last}';
+
+// Alafasy keeps the old file names, so earlier downloads still work.
+File local(String url) {
+  final p = url.split('/');
+  final r = p[p.length - 2];
+  return File('$audioDir/${r == 'ar.alafasy' ? '' : '${r}_'}${p.last}');
+}
+
+Source audioSource(String au) {
+  final url = chosen(au);
+  return audioDir != null && local(url).existsSync() ? DeviceFileSource(local(url).path) : UrlSource(url);
+}
 
 class Download extends StatefulWidget {
   const Download({super.key, required this.name, required this.ayahs});
@@ -26,7 +48,7 @@ class Download extends StatefulWidget {
 class _DownloadState extends State<Download> {
   bool busy = false, failed = false;
 
-  int get saved => widget.ayahs.where((a) => audioDir != null && local(a['au']).existsSync()).length;
+  int get saved => widget.ayahs.where((a) => audioDir != null && local(chosen(a['au'])).existsSync()).length;
 
   Future<void> download() async {
     setState(() {
@@ -36,9 +58,10 @@ class _DownloadState extends State<Download> {
     try {
       for (final a in widget.ayahs) {
         if (!mounted) return;
-        final file = local(a['au']);
+        final url = chosen(a['au']);
+        final file = local(url);
         if (file.existsSync()) continue;
-        final r = await http.get(Uri.parse(a['au']));
+        final r = await http.get(Uri.parse(url));
         if (r.statusCode != 200) throw '';
         final part = await File('${file.path}.part').writeAsBytes(r.bodyBytes);
         await part.rename(file.path);
