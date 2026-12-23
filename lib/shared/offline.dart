@@ -11,7 +11,7 @@ Future<void> initAudio() async {
   audioDir = (await Directory('${d.path}/audio').create(recursive: true)).path;
 }
 
-const reciters = {
+final reciters = <String, (String, int)>{
   'ar.alafasy': ('Mishary Alafasy', 128),
   'ar.husary': ('Mahmoud Al-Husary', 128),
   'ar.minshawi': ('Al-Minshawi', 128),
@@ -158,4 +158,27 @@ class _QuizState extends State<Quiz> {
       ]),
     );
   }
+}
+
+// One continuous recording per surah, from mp3quran.net.
+final servers = <String, String>{
+  'ar.alafasy': 'server8.mp3quran.net/afs',
+  'ar.husary': 'server13.mp3quran.net/husr',
+  'ar.minshawi': 'server10.mp3quran.net/minsh',
+  'ar.abdulbasitmurattal': 'server7.mp3quran.net/basit',
+  'ar.abdurrahmaansudais': 'server11.mp3quran.net/sds',
+  'ar.mahermuaiqly': 'server12.mp3quran.net/maher',
+  'ar.hudhaify': 'server9.mp3quran.net/hthfi',
+  'ar.ahmedajamy': 'server10.mp3quran.net/ajm/128',
+  'ar.muhammadayyoub': 'server8.mp3quran.net/ayyub',
+  'ar.saoodshuraym': 'server7.mp3quran.net/shur',
+  'ghamdi': 'server7.mp3quran.net/s_gmd',
+  'qatami': 'server6.mp3quran.net/qtm',
+};
+
+// Reciters picked from the full mp3quran list, saved as "id|name|server".
+void addReciter(String saved) {
+  final p = saved.split('|');
+  reciters[p[0]] = (p[1], 0);
+  servers[p[0]] = p[2];
 }

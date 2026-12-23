@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'reader.dart';
 
 // Duas taken from the Quran only; the text is fetched by ayah reference.
@@ -14,8 +16,126 @@ const duas = {
   'Travel': ['43:13', '43:14', '23:29'],
 };
 
-class DuasPage extends StatelessWidget {
+const api = 'https://api.islamic.app/v1/dhikr';
+const icons = {
+  'wak': Icons.wb_sunny, 'sleep': Icons.bedtime, 'morning': Icons.schedule, 'toilet': Icons.wc, 'eat': Icons.restaurant, 'food': Icons.restaurant,
+  'fast': Icons.no_meals, 'travel': Icons.flight, 'mosque': Icons.mosque, 'pray': Icons.mosque, 'hajj': Icons.location_on, 'sick': Icons.healing,
+  'dead': Icons.local_florist, 'rain': Icons.water_drop, 'wind': Icons.air, 'home': Icons.home, 'cloth': Icons.checkroom, 'garment': Icons.checkroom,
+};
+IconData iconFor(String title) {
+  for (final e in icons.entries) {
+    if (title.toLowerCase().contains(e.key)) return e.value;
+  }
+  return Icons.volunteer_activism;
+}
+
+class DuasPage extends StatefulWidget {
   const DuasPage({super.key});
+  @override
+  State<DuasPage> createState() => _DuasState();
+}
+
+class _DuasState extends State<DuasPage> {
+  late final Future<dynamic> list = cached('dhikr_index', api);
+  String query = '';
+
+  void open(Widget page) => Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+
+  Widget tile(IconData icon, String title, VoidCallback tap) => InkWell(
+      onTap: tap,
+      child: Column(children: [
+        CircleAvatar(radius: 30, child: Icon(icon, size: 30)),
+        const SizedBox(height: 6),
+        Text(title, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+      ]));
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Duas'), actions: [IconButton(tooltip: 'My Duas', icon: const Icon(Icons.favorite), onPressed: () => open(const DuaList(title: 'My Duas')))]),
+        body: Column(children: [
+          Padding(padding: const EdgeInsets.all(12), child: TextField(decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search dua categories'), onChanged: (v) => setState(() => query = v.toLowerCase()))),
+          Expanded(
+              child: FutureBuilder<dynamic>(
+                  future: list,
+                  builder: (_, s) {
+                    final all = s.hasData ? (s.data['data']['categories'] as List) : [];
+                    return GridView.extent(maxCrossAxisExtent: 130, childAspectRatio: .85, padding: const EdgeInsets.all(8), children: [
+                      tile(Icons.menu_book, 'From the Quran', () => open(const QuranDuas())),
+                      for (final c in all)
+                        if ('${c['en']}'.toLowerCase().contains(query)) tile(iconFor('${c['en']}'), '${c['en']}', () => open(DuaList(title: '${c['en']}', number: '${c['number']}'))),
+                      if (!s.hasData) Center(child: Text(s.hasError ? 'Connect to the internet once to load more duas.' : 'Loading…')),
+                    ]);
+                  })),
+        ]),
+      );
+}
+
+// One category from Hisn al-Muslim, or the saved favourites when number is null.
+class DuaList extends StatefulWidget {
+  const DuaList({super.key, required this.title, this.number});
+  final String title;
+  final String? number;
+  @override
+  State<DuaList> createState() => _DuaListState();
+}
+
+class _DuaListState extends State<DuaList> {
+  SharedPreferences? prefs;
+  List<String> favs = [];
+  List<String>? items;
+  bool failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      prefs = await SharedPreferences.getInstance();
+      favs = prefs!.getStringList('favs') ?? [];
+      if (widget.number == null) {
+        items = List.of(favs);
+      } else {
+        final j = await cached('dhikr_${widget.number}', '$api/${widget.number}');
+        items = [for (final d in j['data']['duas']) jsonEncode({'ar': d['ar']['text'], 'en': d['en']['text']})];
+      }
+    } catch (_) {
+      failed = true;
+    }
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(widget.title)),
+        body: items == null
+            ? Center(child: Text(failed ? 'Connect to the internet once to load this.' : 'Loading…'))
+            : ListView(padding: const EdgeInsets.all(12), children: [
+                if (items!.isEmpty) const Text('Tap the heart on a dua to save it here.'),
+                for (final d in items!)
+                  Card(
+                      child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                            Text(jsonDecode(d)['ar'], textDirection: TextDirection.rtl, style: const TextStyle(fontFamily: 'AmiriQuran', fontSize: 24, height: 2)),
+                            Text(jsonDecode(d)['en']),
+                            Align(
+                                alignment: Alignment.centerRight,
+                                child: IconButton(
+                                    icon: Icon(favs.contains(d) ? Icons.favorite : Icons.favorite_border),
+                                    onPressed: () {
+                                      setState(() => favs.contains(d) ? favs.remove(d) : favs.add(d));
+                                      prefs!.setStringList('favs', favs);
+                                    })),
+                          ]))),
+              ]),
+      );
+}
+
+class QuranDuas extends StatelessWidget {
+  const QuranDuas({super.key});
 
   Widget ayah(String ref) => FutureBuilder<dynamic>(
       future: cached('dua_${ref.replaceAll(':', '_')}', 'https://api.alquran.cloud/v1/ayah/$ref/editions/quran-uthmani,en.sahih'),

@@ -21,7 +21,7 @@ part 'modules/home/tools_page.dart';
 part 'modules/memorise/learn_tab.dart';
 part 'modules/settings/settings_tab.dart';
 
-const version = String.fromEnvironment('VERSION', defaultValue: '2.16.0');
+const version = String.fromEnvironment('VERSION', defaultValue: '2.17.0');
 const repo = String.fromEnvironment('REPO');
 const gaps = [1, 3, 7, 14, 30];
 const green = Color(0xFF14664F);
@@ -89,6 +89,7 @@ class _HomeState extends State<Home> {
     reps = prefs!.getInt('reps') ?? 5;
     themeMode.value = ThemeMode.values[prefs!.getInt('theme') ?? 0];
     await initAudio();
+    (prefs!.getStringList('extra') ?? []).forEach(addReciter);
     reciter = prefs!.getString('reciter') ?? reciter;
     checkUpdate();
     loadNames();

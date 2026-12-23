@@ -50,7 +50,7 @@ class _ReaderState extends State<ReaderPage> {
   // No timing data: share the surah's length out by the letters in each ayah.
   List<dynamic> estimate(Duration? total) {
     if (total == null || text.isEmpty) return [];
-    final sizes = [for (final a in text[0]['ayahs']) (a['text'] as String).replaceAll(RegExp(r'[\u064B-\u065F\u0670\u06D6-\u06ED ]'), '').length];
+    final sizes = [for (final a in text[0]['ayahs']) (a['text'] as String).replaceAllMapped(mark, (m) => m[2]!).replaceAll(RegExp(r'[\u064B-\u065F\u0670\u06D6-\u06ED ]'), '').length];
     final all = sizes.fold(0, (a, b) => a + b);
     var before = 0;
     final out = <dynamic>[];
@@ -68,6 +68,7 @@ class _ReaderState extends State<ReaderPage> {
   }
 
   String get theme => widget.prefs.getString('theme') ?? 'Paper';
+  bool get colours => widget.prefs.getBool('tajweed') ?? false;
   String get language => widget.prefs.getString('readLang') ?? 'en.sahih';
 
   @override
@@ -112,7 +113,7 @@ class _ReaderState extends State<ReaderPage> {
       message = 'Loading…';
     });
     try {
-      final j = await cached('text_${s}_$language', 'https://api.alquran.cloud/v1/surah/$s/editions/quran-uthmani,en.transliteration,$language');
+      final j = await cached('text_${s}_${language}_$colours', 'https://api.alquran.cloud/v1/surah/$s/editions/${colours ? 'quran-tajweed' : 'quran-uthmani'},en.transliteration,$language');
       if (!mounted || s != surah) return;
       setState(() {
         text = j['data'];
@@ -153,6 +154,27 @@ class _ReaderState extends State<ReaderPage> {
     return Scaffold(
       backgroundColor: paper,
       appBar: AppBar(title: Text(widget.names.length == 114 ? widget.names[surah - 1] : 'Surah $surah'), actions: [
+        IconButton(
+            tooltip: 'Tajweed colours',
+            icon: Icon(colours ? Icons.color_lens : Icons.color_lens_outlined),
+            onPressed: () async {
+              await widget.prefs.setBool('tajweed', !colours);
+              load();
+            }),
+        PopupMenuButton<int>(
+            tooltip: 'Go to ayah',
+            icon: const Icon(Icons.format_list_numbered),
+            onSelected: (n) {
+              setState(() {
+                current = n;
+                follow = true;
+              });
+              reveal();
+              for (final t in times) {
+                if (t['ayah'] == n) widget.player.seek(Duration(milliseconds: t['start_time']));
+              }
+            },
+            itemBuilder: (_) => [for (var n = 1; n <= keys.length; n++) PopupMenuItem(value: n, child: Text('Ayah $surah:$n'))]),
         PopupMenuButton<String>(
             icon: const Icon(Icons.palette),
             onSelected: (v) => setState(() => widget.prefs.setString('theme', v)),
@@ -190,7 +212,7 @@ class _ReaderState extends State<ReaderPage> {
                 padding: const EdgeInsets.all(12),
                 color: current == k + 1 ? mark : null,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Text('${text[0]['ayahs'][k]['text']} ﴿${k + 1}﴾', textDirection: TextDirection.rtl, style: TextStyle(color: ink, fontSize: 28, height: 2)),
+                  Text.rich(TextSpan(children: [...tajweed(text[0]['ayahs'][k]['text']), TextSpan(text: ' ﴿${k + 1}﴾')]), textDirection: TextDirection.rtl, style: TextStyle(fontFamily: 'AmiriQuran', color: ink, fontSize: 28, height: 2)),
                   Text(text[1]['ayahs'][k]['text'], style: TextStyle(color: ink.withAlpha(170), fontStyle: FontStyle.italic)),
                   const SizedBox(height: 6),
                   Text(text[2]['ayahs'][k]['text'], style: TextStyle(color: ink, fontSize: 16)),
@@ -202,7 +224,9 @@ class _ReaderState extends State<ReaderPage> {
       bottomNavigationBar: SafeArea(
           child: Container(
         color: mark,
-        child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('${reciters[reciter]!.$1} · Reading ${((widget.prefs.getInt(today()) ?? 0) + watch.elapsed.inSeconds) ~/ 60}/${widget.prefs.getInt('goal') ?? 5} mins', style: TextStyle(color: ink, fontSize: 12)),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
           TextButton(
               onPressed: () async {
                 await p.setSpeed(p.speed == 1 ? 1.25 : p.speed > 1 ? 0.75 : 1);
@@ -214,6 +238,7 @@ class _ReaderState extends State<ReaderPage> {
               stream: p.playingStream,
               builder: (_, snap) => IconButton(color: ink, iconSize: 40, icon: Icon(snap.data == true ? Icons.pause_circle : Icons.play_circle), onPressed: () => p.playing ? p.pause() : p.play())),
           IconButton(color: ink, icon: const Icon(Icons.skip_next), onPressed: times.isEmpty ? null : () => jump(1)),
+          ]),
         ]),
       )),
     );

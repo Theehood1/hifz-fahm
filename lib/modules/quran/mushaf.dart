@@ -106,7 +106,7 @@ class _MushafState extends State<MushafPage> {
                     padding: const EdgeInsets.all(16),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       Text('Juz ${ayahs.first['juz']}', textAlign: TextAlign.center, style: TextStyle(color: ink)),
-                      Text.rich(TextSpan(children: spans), textDirection: TextDirection.rtl, textAlign: TextAlign.justify, style: TextStyle(color: ink, fontSize: 25, height: 2.2)),
+                      Text.rich(TextSpan(children: spans), textDirection: TextDirection.rtl, textAlign: TextAlign.justify, style: TextStyle(fontFamily: 'AmiriQuran', color: ink, fontSize: 25, height: 2.2)),
                       if (colours) Text('Red: madd. Blue: qalqalah. Green: ghunnah, ikhfa, idgham, iqlab. Grey: silent or assimilated.', style: TextStyle(color: ink, fontSize: 12)),
                     ]));
               })),

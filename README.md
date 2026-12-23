@@ -1,5 +1,10 @@
 # Hifz & Fahm
 
+## v2.17.0
+- Dua categories with search and favourites
+- Reciter grid with many more reciters
+- Tajweed colours and ayah jump on the reading screen
+
 ## v2.16.0
 - Reading screen follows the audio even without exact timing
 - Follow audio button after manual scrolling
