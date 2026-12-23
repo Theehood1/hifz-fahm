@@ -1,5 +1,10 @@
 # Hifz & Fahm
 
+## v2.3.0
+- Home tab with daily goal, streak and shortcuts
+- Settings tab
+- Bismillah shown above ayah 1
+
 ## v2.2.0
 - All 114 surahs and ayah picker
 - Amiri Quran font (OFL)

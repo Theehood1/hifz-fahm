@@ -8,16 +8,22 @@ import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const version = String.fromEnvironment('VERSION', defaultValue: '2.2.0');
+const version = String.fromEnvironment('VERSION', defaultValue: '2.3.0');
 const repo = String.fromEnvironment('REPO');
 const gaps = [1, 3, 7, 14, 30];
 const green = Color(0xFF14664F);
 
-void main() => runApp(MaterialApp(
-      title: 'Hifz & Fahm',
-      theme: ThemeData(colorSchemeSeed: green),
-      darkTheme: ThemeData(colorSchemeSeed: green, brightness: Brightness.dark),
-      home: const Home(),
+final themeMode = ValueNotifier(ThemeMode.system);
+
+void main() => runApp(ValueListenableBuilder(
+      valueListenable: themeMode,
+      builder: (_, mode, __) => MaterialApp(
+        title: 'Hifz & Fahm',
+        themeMode: mode,
+        theme: ThemeData(colorSchemeSeed: green),
+        darkTheme: ThemeData(colorSchemeSeed: green, brightness: Brightness.dark),
+        home: const Home(),
+      ),
     ));
 
 class Home extends StatefulWidget {
@@ -35,7 +41,7 @@ class _HomeState extends State<Home> {
   List<dynamic> names = [];
   Map<int, String> tafsir = {};
   Set<int> hidden = {};
-  int surah = 1, i = 0, left = 0, reps = 5;
+  int surah = 1, i = 0, left = 0, reps = 5, tab = 0;
   bool recording = false;
   String? take, update;
   String message = 'Loading…';
@@ -63,9 +69,12 @@ class _HomeState extends State<Home> {
   Future<void> start() async {
     prefs = await SharedPreferences.getInstance();
     progress = jsonDecode(prefs!.getString('progress') ?? '{}');
+    reps = prefs!.getInt('reps') ?? 5;
+    themeMode.value = ThemeMode.values[prefs!.getInt('theme') ?? 0];
     checkUpdate();
     loadNames();
-    await load(1);
+    final last = (prefs!.getString('last') ?? '1:0').split(':');
+    await load(int.parse(last[0]), int.parse(last[1]));
   }
 
   Future<void> checkUpdate() async {
@@ -137,6 +146,7 @@ class _HomeState extends State<Home> {
         hidden = {};
         message = '';
       });
+      prefs!.setString('last', '$n:$at');
     } catch (_) {
       if (mounted) setState(() => message = 'Could not load. Check your internet and tap retry.');
     }
@@ -152,6 +162,7 @@ class _HomeState extends State<Home> {
 
   Future<void> move(int to) async {
     await quiet();
+    prefs!.setString('last', '$surah:$to');
     setState(() {
       i = to;
       hidden = {};
@@ -215,7 +226,119 @@ class _HomeState extends State<Home> {
     final int stage = old == null || r == 'Forgot' ? 0 : r == 'Easy' ? min((old['stage'] as int) + 1, 4) : old['stage'];
     progress[key] = {'stage': stage, 'due': DateTime.now().add(Duration(days: gaps[stage])).millisecondsSinceEpoch};
     prefs!.setString('progress', jsonEncode(progress));
+    final last = prefs!.getString('day');
+    if (last != day(0)) {
+      prefs!.setInt('streak', last == day(1) ? (prefs!.getInt('streak') ?? 0) + 1 : 1);
+      prefs!.setString('day', day(0));
+      prefs!.setInt('today', 0);
+    }
+    prefs!.setInt('today', (prefs!.getInt('today') ?? 0) + 1);
     setState(() => message = 'Saved. Review again in ${gaps[stage]} day(s).');
+  }
+
+  String day(int ago) {
+    final n = DateTime.now();
+    return DateTime(n.year, n.month, n.day - ago).toIso8601String().substring(0, 10);
+  }
+
+  double get size => prefs?.getDouble('size') ?? 30;
+
+  Future<void> openAt(int n, int at) async {
+    setState(() => tab = 1);
+    await load(n, at);
+  }
+
+  Widget stat(IconData icon, String value, String label) => Expanded(
+      child: Card(
+          child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(children: [Icon(icon), Text(value, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)), Text(label, textAlign: TextAlign.center)]))));
+
+  Widget homeTab(List<String> due) {
+    final last = prefs?.getString('day');
+    final streak = last == day(0) || last == day(1) ? prefs?.getInt('streak') ?? 0 : 0;
+    final today = last == day(0) ? prefs?.getInt('today') ?? 0 : 0;
+    final goal = prefs?.getInt('goal') ?? 5;
+    final colors = Theme.of(context).colorScheme;
+    final name = names.length == 114 ? names[surah - 1] : 'Surah $surah';
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      if (update != null)
+        FilledButton.tonal(onPressed: () => launchUrl(Uri.parse(update!), mode: LaunchMode.externalApplication), child: const Text('Update available: download')),
+      Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), gradient: const LinearGradient(colors: [green, Color(0xFF0B3D4F)])),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Assalamu alaikum', style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 12),
+          Text(today >= goal ? 'Today’s goal is done' : '$today of $goal ratings today', style: const TextStyle(color: Colors.white)),
+          const SizedBox(height: 8),
+          LinearProgressIndicator(value: min(today / goal, 1.0), minHeight: 8, color: const Color(0xFFE0B44C), backgroundColor: Colors.white24),
+        ]),
+      ),
+      Row(children: [
+        stat(Icons.local_fire_department, '$streak', 'day streak'),
+        stat(Icons.menu_book, '${progress.length}', 'ayahs practised'),
+        stat(Icons.refresh, '${due.length}', 'due'),
+      ]),
+      Card(
+          color: colors.primaryContainer,
+          child: ListTile(leading: const Icon(Icons.play_circle), title: const Text('Continue'), subtitle: Text('$name, ayah ${i + 1}'), onTap: () => setState(() => tab = 1))),
+      if (due.isNotEmpty)
+        Card(
+            child: ListTile(
+                leading: const Icon(Icons.notifications_active),
+                title: const Text('Review what is due'),
+                onTap: () {
+                  final p = due.first.split(':');
+                  openAt(int.parse(p[0]), int.parse(p[1]) - 1);
+                })),
+      const Padding(padding: EdgeInsets.all(8), child: Text('Short surahs')),
+      Wrap(spacing: 8, children: [
+        for (final n in [1, 103, 108, 110, 112, 113, 114])
+          ActionChip(label: Text(names.length == 114 ? names[n - 1] : 'Surah $n'), onPressed: () => openAt(n, 0))
+      ]),
+    ]);
+  }
+
+  Widget settingsTab() {
+    if (prefs == null) return const Center(child: CircularProgressIndicator());
+    final goal = prefs!.getInt('goal') ?? 5;
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      Text('Arabic text size: ${size.round()}'),
+      Slider(value: size, min: 24, max: 48, divisions: 12, onChanged: (v) => setState(() => prefs!.setDouble('size', v))),
+      Text('Daily goal: $goal ratings'),
+      Slider(value: goal.toDouble(), min: 1, max: 20, divisions: 19, onChanged: (v) => setState(() => prefs!.setInt('goal', v.round()))),
+      SwitchListTile(title: const Text('Show translation'), value: prefs!.getBool('showEn') ?? true, onChanged: (v) => setState(() => prefs!.setBool('showEn', v))),
+      const Text('Theme'),
+      SegmentedButton<ThemeMode>(
+          segments: const [
+            ButtonSegment(value: ThemeMode.system, label: Text('Phone')),
+            ButtonSegment(value: ThemeMode.light, label: Text('Light')),
+            ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
+          ],
+          selected: {themeMode.value},
+          onSelectionChanged: (v) => setState(() {
+                themeMode.value = v.first;
+                prefs!.setInt('theme', v.first.index);
+              })),
+      const SizedBox(height: 24),
+      OutlinedButton(
+          onPressed: () async {
+            final yes = await showDialog<bool>(
+                context: context,
+                builder: (c) => AlertDialog(title: const Text('Reset all progress?'), actions: [
+                      TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+                      TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Reset')),
+                    ]));
+            if (yes != true) return;
+            for (final k in ['progress', 'streak', 'day', 'today']) {
+              await prefs!.remove(k);
+            }
+            setState(() => progress = {});
+          },
+          child: const Text('Reset progress')),
+      const Text('Version $version'),
+    ]);
   }
 
   @override
@@ -223,20 +346,22 @@ class _HomeState extends State<Home> {
     final now = DateTime.now().millisecondsSinceEpoch;
     final due = progress.keys.where((k) => progress[k]['due'] <= now).toList();
     final words = ayahs.isEmpty ? <String>[] : (ayahs[i]['ar'] as String).split(' ');
+    final head = i == 0 && surah != 1 && surah != 9 && words.length > 4 ? 4 : 0;
     return Scaffold(
       appBar: AppBar(title: const Text('Hifz & Fahm')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        if (update != null)
-          FilledButton.tonal(
-              onPressed: () => launchUrl(Uri.parse(update!), mode: LaunchMode.externalApplication),
-              child: const Text('Update available: download')),
-        if (due.isNotEmpty)
-          TextButton(
-              onPressed: () {
-                final p = due.first.split(':');
-                load(int.parse(p[0]), int.parse(p[1]) - 1);
-              },
-              child: Text('${due.length} ayahs due: review now')),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: tab,
+        onDestinationSelected: (t) async {
+          await quiet();
+          setState(() => tab = t);
+        },
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.home), label: 'Home'),
+          NavigationDestination(icon: Icon(Icons.menu_book), label: 'Learn'),
+          NavigationDestination(icon: Icon(Icons.settings), label: 'Settings'),
+        ],
+      ),
+      body: tab == 0 ? homeTab(due) : tab == 2 ? settingsTab() : ListView(padding: const EdgeInsets.all(16), children: [
         DropdownButton<int>(
             isExpanded: true,
             value: surah,
@@ -250,16 +375,18 @@ class _HomeState extends State<Home> {
             DropdownButton<int>(value: i, items: [for (var k = 0; k < ayahs.length; k++) DropdownMenuItem(value: k, child: Text('${k + 1}'))], onChanged: (k) => move(k!)),
             Text(' of ${ayahs.length}'),
           ]),
+          if (head > 0)
+            Text(words.take(head).join(' '), textAlign: TextAlign.center, textDirection: TextDirection.rtl, style: TextStyle(fontFamily: 'AmiriQuran', fontSize: size * .8, color: Theme.of(context).colorScheme.primary)),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),
             child: Wrap(textDirection: TextDirection.rtl, alignment: WrapAlignment.center, spacing: 8, children: [
-              for (var w = 0; w < words.length; w++)
+              for (var w = head; w < words.length; w++)
                 GestureDetector(
                     onTap: () => setState(() => hidden.contains(w) ? hidden.remove(w) : hidden.add(w)),
-                    child: Text(hidden.contains(w) ? 'ـــــ' : words[w], textDirection: TextDirection.rtl, style: const TextStyle(fontFamily: 'AmiriQuran', fontSize: 30, height: 2.2)))
+                    child: Text(hidden.contains(w) ? 'ـــــ' : words[w], textDirection: TextDirection.rtl, style: const TextStyle(fontFamily: 'AmiriQuran', fontSize: size, height: 2.2)))
             ]),
           ),
-          Text(ayahs[i]['en']),
+          if (prefs!.getBool('showEn') ?? true) Text(ayahs[i]['en']),
           ExpansionTile(
             key: ValueKey('$surah:$i'),
             title: const Text('Tafsir: Al-Mukhtasar'),
@@ -270,12 +397,15 @@ class _HomeState extends State<Home> {
           Row(children: [
             Expanded(child: FilledButton(onPressed: listen, child: Text(left > 0 ? 'Stop' : 'Listen'))),
             const SizedBox(width: 12),
-            DropdownButton<int>(value: reps, items: [for (final n in [3, 5, 10]) DropdownMenuItem(value: n, child: Text('$n times'))], onChanged: (n) => setState(() => reps = n!)),
+            DropdownButton<int>(value: reps, items: [for (final n in [3, 5, 10]) DropdownMenuItem(value: n, child: Text('$n times'))], onChanged: (n) {
+              prefs!.setInt('reps', n!);
+              setState(() => reps = n);
+            }),
           ]),
           Wrap(spacing: 8, children: [
             OutlinedButton(
                 onPressed: () => setState(() {
-                      final open = [for (var w = 0; w < words.length; w++) if (!hidden.contains(w)) w]..shuffle();
+                      final open = [for (var w = head; w < words.length; w++) if (!hidden.contains(w)) w]..shuffle();
                       hidden.addAll(open.take((open.length / 2).ceil()));
                     }),
                 child: const Text('Hide more words')),
