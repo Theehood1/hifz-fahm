@@ -11,8 +11,10 @@ import 'recite.dart';
 import 'more.dart';
 import 'offline.dart';
 import 'reminder.dart';
+import 'words.dart';
+import 'cloud.dart';
 
-const version = String.fromEnvironment('VERSION', defaultValue: '2.8.0');
+const version = String.fromEnvironment('VERSION', defaultValue: '2.10.0');
 const repo = String.fromEnvironment('REPO');
 const gaps = [1, 3, 7, 14, 30];
 const green = Color(0xFF14664F);
@@ -425,7 +427,9 @@ class _HomeState extends State<Home> {
     final words = ayahs.isEmpty ? <String>[] : (ayahs[i]['ar'] as String).split(' ');
     final head = i == 0 && surah != 1 && surah != 9 && words.length > 4 ? 4 : 0;
     return Scaffold(
-      appBar: AppBar(title: const Text('Hifz & Fahm')),
+      appBar: AppBar(title: const Text('Hifz & Fahm'), actions: [
+        IconButton(tooltip: 'Classes', icon: const Icon(Icons.group), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ClassPage(names: names)))),
+      ]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
         onDestinationSelected: (t) async {
@@ -468,6 +472,7 @@ class _HomeState extends State<Home> {
           if (prefs!.getBool('showEn') ?? true) Text(ayahs[i]['en']),
           if ((prefs!.getBool('showSw') ?? false) && i < swahili.length)
             Padding(padding: const EdgeInsets.only(top: 8), child: Text(swahili[i])),
+          Words(key: ValueKey('w$surah:$i'), surah: surah, ayah: i),
           ExpansionTile(
             key: ValueKey('$surah:$i'),
             title: const Text('Tafsir: Al-Mukhtasar'),

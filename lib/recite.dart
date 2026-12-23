@@ -9,6 +9,7 @@ import 'package:record/record.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'offline.dart';
+import 'cloud.dart';
 
 // Letters only, so that spelling differences are not counted as mistakes.
 String plain(String w) => w
@@ -169,6 +170,21 @@ class _ReciteState extends State<Recite> {
     }
   }
 
+  Future<void> send(File file) async {
+    setState(() {
+      busy = true;
+      message = 'Sending…';
+    });
+    try {
+      final sent = await sendToTeacher(context, widget.surah, file);
+      if (mounted) setState(() => message = sent ? 'Sent to your teacher.' : '');
+    } catch (e) {
+      if (mounted) setState(() => message = problem(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     var n = 0;
@@ -209,6 +225,7 @@ class _ReciteState extends State<Recite> {
                     TextButton(onPressed: () => player.play(DeviceFileSource(f.path)), child: const Text('Play')),
                     TextButton(onPressed: player.stop, child: const Text('Stop')),
                     TextButton(onPressed: busy ? null : () => check(f), child: const Text('Check')),
+                    TextButton(onPressed: busy ? null : () => send(f), child: const Text('Send to teacher')),
                     TextButton(onPressed: () => SharePlus.instance.share(ShareParams(files: [XFile(f.path)])), child: const Text('Export')),
                     TextButton(
                         onPressed: busy ? null : () async {

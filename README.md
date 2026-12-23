@@ -1,5 +1,14 @@
 # Hifz & Fahm
 
+## v2.10.0
+- Accounts (email and password)
+- Classes: teachers share a code, students join
+- Send a recording to your teacher and get written feedback
+- Setup: in Supabase, Authentication > Sign In / Providers > Email, turn off "Confirm email"
+
+## v2.9.0
+- Word-by-word meanings from Quran Foundation, through Supabase
+
 ## v2.8.0
 - Optional daily reminder (Settings)
 
