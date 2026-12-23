@@ -1,5 +1,8 @@
 # Hifz & Fahm
 
+## v2.12.0
+- Quran screen: ayahs now play back to back without loading pauses
+
 ## v2.11.0
 - Quran screen (headphones icon): listen to any surah
 - Choose from 7 reciters

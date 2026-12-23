@@ -15,7 +15,7 @@ import 'words.dart';
 import 'cloud.dart';
 import 'quran.dart';
 
-const version = String.fromEnvironment('VERSION', defaultValue: '2.11.0');
+const version = String.fromEnvironment('VERSION', defaultValue: '2.12.0');
 const repo = String.fromEnvironment('REPO');
 const gaps = [1, 3, 7, 14, 30];
 const green = Color(0xFF14664F);

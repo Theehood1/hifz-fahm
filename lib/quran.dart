@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'package:audioplayers/audioplayers.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -29,19 +29,19 @@ class _QuranState extends State<QuranPage> {
   void initState() {
     super.initState();
     count();
-    player.onPlayerComplete.listen((_) {
-      if (surah == null) return;
-      if (ayah + 1 < counts[surah! - 1]) {
-        ayah++;
-        play();
-      } else if (surah! < 114 && (widget.prefs.getBool('autoQuran') ?? true)) {
+    player.currentIndexStream.listen((k) {
+      if (mounted && surah != null && k != null) setState(() => ayah = k);
+    });
+    player.processingStateStream.distinct().listen((state) {
+      if (state != ProcessingState.completed || surah == null) return;
+      if (surah! < 114 && (widget.prefs.getBool('autoQuran') ?? true)) {
         surah = surah! + 1;
-        ayah = 0;
         play();
       } else {
         stop();
       }
     });
+    player.errorStream.listen((_) => fail());
   }
 
   @override
@@ -57,15 +57,30 @@ class _QuranState extends State<QuranPage> {
     }
   }
 
+  // The whole surah is one playlist, so the player prepares the next ayah early.
   Future<void> play() async {
-    final before = counts.take(surah! - 1).fold(0, (a, b) => a + b);
-    setState(() => message = '');
+    final s = surah!;
+    final before = counts.take(s - 1).fold(0, (a, b) => a + b);
+    setState(() {
+      ayah = 0;
+      message = '';
+    });
     try {
-      await player.play(audioSource(link(before + ayah + 1)));
+      await player.setAudioSources([
+        for (var n = before + 1; n <= before + counts[s - 1]; n++)
+          local(chosen(link(n))).existsSync() ? AudioSource.file(local(chosen(link(n))).path) : AudioSource.uri(Uri.parse(chosen(link(n))))
+      ], initialIndex: 0, initialPosition: Duration.zero);
+      if (mounted && surah == s) player.play();
+    } on PlayerInterruptedException {
+      // Another surah was chosen while this one was loading.
     } catch (_) {
-      await stop();
-      if (mounted) setState(() => message = 'Could not play. Check your internet or download the audio.');
+      await fail();
     }
+  }
+
+  Future<void> fail() async {
+    await stop();
+    if (mounted) setState(() => message = 'Could not play. Check your internet or download the audio.');
   }
 
   Future<void> stop() async {
@@ -161,7 +176,6 @@ class _QuranState extends State<QuranPage> {
                       trailing: Icon(surah == k + 1 ? Icons.volume_up : Icons.play_arrow),
                       onTap: () {
                         surah = k + 1;
-                        ayah = 0;
                         play();
                       }))),
         ]),
