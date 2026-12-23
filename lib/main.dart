@@ -7,8 +7,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'recite.dart';
 
-const version = String.fromEnvironment('VERSION', defaultValue: '2.3.0');
+const version = String.fromEnvironment('VERSION', defaultValue: '2.4.1');
 const repo = String.fromEnvironment('REPO');
 const gaps = [1, 3, 7, 14, 30];
 const green = Color(0xFF14664F);
@@ -383,7 +384,7 @@ class _HomeState extends State<Home> {
               for (var w = head; w < words.length; w++)
                 GestureDetector(
                     onTap: () => setState(() => hidden.contains(w) ? hidden.remove(w) : hidden.add(w)),
-                    child: Text(hidden.contains(w) ? 'ـــــ' : words[w], textDirection: TextDirection.rtl, style: const TextStyle(fontFamily: 'AmiriQuran', fontSize: size, height: 2.2)))
+                    child: Text(hidden.contains(w) ? 'ـــــ' : words[w], textDirection: TextDirection.rtl, style: TextStyle(fontFamily: 'AmiriQuran', fontSize: size, height: 2.2)))
             ]),
           ),
           if (prefs!.getBool('showEn') ?? true) Text(ayahs[i]['en']),
@@ -413,6 +414,15 @@ class _HomeState extends State<Home> {
             OutlinedButton(onPressed: record, child: Text(recording ? 'Stop recording' : 'Record me')),
             if (take != null) OutlinedButton(onPressed: playTake, child: const Text('Play my recitation')),
           ]),
+          FilledButton.icon(
+              icon: const Icon(Icons.mic),
+              label: const Text('Recite whole surah'),
+              onPressed: () async {
+                await quiet();
+                if (!context.mounted) return;
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => Recite(surah: surah, name: names.length == 114 ? names[surah - 1] : 'Surah $surah', ayahs: ayahs)));
+                setState(() {});
+              }),
           const Padding(padding: EdgeInsets.only(top: 16), child: Text('Recite from memory, then rate yourself:')),
           Wrap(spacing: 8, children: [for (final r in ['Easy', 'Shaky', 'Forgot']) FilledButton.tonal(onPressed: () => rate(r), child: Text(r))]),
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [

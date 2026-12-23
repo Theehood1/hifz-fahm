@@ -1,5 +1,12 @@
 # Hifz & Fahm
 
+## v2.4.1
+- Fix build error in Arabic text style
+
+## v2.4.0
+- Record a whole surah, keep and export recordings
+- Word check of a recording (Groq Whisper, your own key)
+
 ## v2.3.0
 - Home tab with daily goal, streak and shortcuts
 - Settings tab
