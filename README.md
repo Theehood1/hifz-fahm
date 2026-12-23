@@ -1,5 +1,8 @@
 # Hifz & Fahm
 
+## v2.5.0
+- Optional English transliteration (Settings)
+
 ## v2.4.1
 - Fix build error in Arabic text style
 

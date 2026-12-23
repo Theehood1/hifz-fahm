@@ -9,7 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'recite.dart';
 
-const version = String.fromEnvironment('VERSION', defaultValue: '2.4.1');
+const version = String.fromEnvironment('VERSION', defaultValue: '2.5.0');
 const repo = String.fromEnvironment('REPO');
 const gaps = [1, 3, 7, 14, 30];
 const green = Color(0xFF14664F);
@@ -41,6 +41,7 @@ class _HomeState extends State<Home> {
   List<dynamic> ayahs = [];
   List<dynamic> names = [];
   Map<int, String> tafsir = {};
+  List<dynamic> translit = [];
   Set<int> hidden = {};
   int surah = 1, i = 0, left = 0, reps = 5, tab = 0;
   bool recording = false;
@@ -103,6 +104,19 @@ class _HomeState extends State<Home> {
     } catch (_) {}
   }
 
+  Future<void> loadTranslit(int n) async {
+    try {
+      var saved = prefs!.getString('r$n');
+      if (saved == null) {
+        final r = await http.get(Uri.parse('https://api.alquran.cloud/v1/surah/$n/en.transliteration'));
+        if (r.statusCode != 200) return;
+        saved = jsonEncode([for (final a in jsonDecode(utf8.decode(r.bodyBytes))['data']['ayahs']) (a['text'] as String).replaceAll(RegExp(r'<[^>]*>'), '')]);
+        await prefs!.setString('r$n', saved);
+      }
+      if (mounted && surah == n) setState(() => translit = jsonDecode(saved!));
+    } catch (_) {}
+  }
+
   Future<void> loadTafsir(int n) async {
     try {
       var saved = prefs!.getString('t$n');
@@ -126,9 +140,11 @@ class _HomeState extends State<Home> {
       surah = n;
       ayahs = [];
       tafsir = {};
+      translit = [];
       message = 'Loading…';
     });
     loadTafsir(n);
+    loadTranslit(n);
     try {
       var saved = prefs!.getString('s$n');
       if (saved == null) {
@@ -310,6 +326,11 @@ class _HomeState extends State<Home> {
       Text('Daily goal: $goal ratings'),
       Slider(value: goal.toDouble(), min: 1, max: 20, divisions: 19, onChanged: (v) => setState(() => prefs!.setInt('goal', v.round()))),
       SwitchListTile(title: const Text('Show translation'), value: prefs!.getBool('showEn') ?? true, onChanged: (v) => setState(() => prefs!.setBool('showEn', v))),
+      SwitchListTile(
+          title: const Text('Show transliteration'),
+          subtitle: const Text('A reading aid. Follow the audio for correct sounds.'),
+          value: prefs!.getBool('showTr') ?? false,
+          onChanged: (v) => setState(() => prefs!.setBool('showTr', v))),
       const Text('Theme'),
       SegmentedButton<ThemeMode>(
           segments: const [
@@ -387,6 +408,8 @@ class _HomeState extends State<Home> {
                     child: Text(hidden.contains(w) ? 'ـــــ' : words[w], textDirection: TextDirection.rtl, style: TextStyle(fontFamily: 'AmiriQuran', fontSize: size, height: 2.2)))
             ]),
           ),
+          if ((prefs!.getBool('showTr') ?? false) && i < translit.length)
+            Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(translit[i], style: const TextStyle(fontStyle: FontStyle.italic))),
           if (prefs!.getBool('showEn') ?? true) Text(ayahs[i]['en']),
           ExpansionTile(
             key: ValueKey('$surah:$i'),
