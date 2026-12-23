@@ -41,6 +41,7 @@ extension HomeTab on _HomeState {
                 })),
       module(Icons.headphones, 'Quran', 'Listen and read along', openQuran),
       module(Icons.school, 'Memorise', 'Repeat, hide words, recite', () => setState(() => tab = 1)),
+      module(Icons.translate, 'Learn Arabic', 'Letters and Quran words', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ArabicPage()))),
       module(Icons.volunteer_activism, 'Duas', 'From the Quran', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DuasPage()))),
       module(Icons.construction, 'Practice tools', 'Range, quiz, download, progress', () => Navigator.push(context, MaterialPageRoute(builder: toolsPage))),
       module(Icons.group, 'Classes', 'Teacher and students', () => Navigator.push(context, MaterialPageRoute(builder: (_) => ClassPage(names: names)))),

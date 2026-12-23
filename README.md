@@ -1,5 +1,8 @@
 # Hifz & Fahm
 
+## v2.20.0
+- Learn Arabic module: letters, common words, words in context
+
 ## v2.19.0
 - Word highlighting and exact timing for some reciters
 - Printed-line Mushaf, surah switcher

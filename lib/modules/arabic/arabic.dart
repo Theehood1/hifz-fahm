@@ -1,0 +1,161 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import '../memorise/words.dart';
+
+const letters = 'ا Alif,ب Ba,ت Ta,ث Tha,ج Jim,ح Ha,خ Kha,د Dal,ذ Dhal,ر Ra,ز Zay,س Sin,ش Shin,ص Sad,ض Dad,ط Taa,ظ Zaa,ع Ayn,غ Ghayn,ف Fa,ق Qaf,ك Kaf,ل Lam,م Mim,ن Nun,ه Haa,و Waw,ي Ya';
+const common = 'مِنْ from,فِي in,عَلَىٰ on,إِلَىٰ to,عَنْ about,مَعَ with,لَا no / not,مَا what / not,إِنَّ indeed,أَنْ that,قَالَ he said,كَانَ he was,ٱللَّه Allah,رَبّ Lord,هُوَ he,هُمْ they,أَنْتَ you,نَحْنُ we,ٱلَّذِي the one who,هَٰذَا this,ذَٰلِكَ that one,كُلّ every / all,يَوْم day,أَرْض earth,سَمَاء sky,نَاس people,كِتَاب book,رَسُول messenger,عَذَاب punishment,جَنَّة garden / paradise';
+
+List<(String, String)> pairs(String s) => [for (final e in s.split(',')) (e.substring(0, e.indexOf(' ')), e.substring(e.indexOf(' ') + 1))];
+
+class ArabicPage extends StatefulWidget {
+  const ArabicPage({super.key});
+  @override
+  State<ArabicPage> createState() => _ArabicState();
+}
+
+class _ArabicState extends State<ArabicPage> {
+  SharedPreferences? prefs;
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((p) {
+      if (mounted) setState(() => prefs = p);
+    });
+  }
+
+  Widget card(IconData icon, String title, String subtitle, Widget page) => Card(
+      child: ListTile(
+          leading: Icon(icon),
+          title: Text(title),
+          subtitle: Text(subtitle),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () async {
+            await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+            if (mounted) setState(() {});
+          }));
+
+  @override
+  Widget build(BuildContext context) {
+    final known = pairs(common).where((w) => (prefs?.getInt('ar_${w.$1}') ?? 0) >= 3).length;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Learn Arabic')),
+      body: prefs == null
+          ? const SizedBox()
+          : ListView(padding: const EdgeInsets.all(12), children: [
+              card(Icons.abc, '1. Letters', 'Names and vowel marks', const LettersPage()),
+              card(Icons.style, '2. Common words', '$known of ${pairs(common).length} learned', Cards(prefs: prefs!, words: pairs(common), title: 'Common words')),
+              card(Icons.menu_book, '3. Words in context', 'Short surahs, word by word', ContextPage(prefs: prefs!)),
+            ]),
+    );
+  }
+}
+
+class LettersPage extends StatelessWidget {
+  const LettersPage({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Letters'), actions: [
+          TextButton(
+              onPressed: () async {
+                final p = await SharedPreferences.getInstance();
+                if (context.mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => Cards(prefs: p, words: pairs(letters), title: 'Letter quiz')));
+              },
+              child: const Text('Quiz'))
+        ]),
+        body: GridView.extent(maxCrossAxisExtent: 120, childAspectRatio: .75, padding: const EdgeInsets.all(8), children: [
+          for (final l in pairs(letters))
+            Card(
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Text(l.$1, style: const TextStyle(fontFamily: 'AmiriQuran', fontSize: 36)),
+              Text(l.$2),
+              // Fatha, kasra, damma.
+              Text('${l.$1}\u064E  ${l.$1}\u0650  ${l.$1}\u064F', textDirection: TextDirection.rtl, style: const TextStyle(fontFamily: 'AmiriQuran', fontSize: 20, height: 2)),
+            ])),
+        ]),
+      );
+}
+
+// Flashcards. A card is learned after three correct answers; missed ones start again.
+class Cards extends StatefulWidget {
+  const Cards({super.key, required this.prefs, required this.words, required this.title});
+  final SharedPreferences prefs;
+  final List<(String, String)> words;
+  final String title;
+  @override
+  State<Cards> createState() => _CardsState();
+}
+
+class _CardsState extends State<Cards> {
+  late final queue = [...widget.words]..sort((a, b) => score(a).compareTo(score(b)));
+  bool shown = false;
+  int score((String, String) w) => widget.prefs.getInt('ar_${w.$1}') ?? 0;
+
+  void answer(bool right) {
+    final w = queue.removeAt(0);
+    widget.prefs.setInt('ar_${w.$1}', right ? score(w) + 1 : 0);
+    setState(() {
+      shown = false;
+      if (!right) queue.insert(queue.length < 3 ? queue.length : 3, w);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(widget.title)),
+        body: Center(
+            child: queue.isEmpty
+                ? const Text('Round finished. Well done!')
+                : Column(mainAxisSize: MainAxisSize.min, children: [
+                    Text('${queue.length} left'),
+                    Text(queue.first.$1, textDirection: TextDirection.rtl, style: const TextStyle(fontFamily: 'AmiriQuran', fontSize: 56, height: 2)),
+                    if (!shown)
+                      FilledButton(onPressed: () => setState(() => shown = true), child: const Text('Show meaning'))
+                    else ...[
+                      Text(queue.first.$2, style: const TextStyle(fontSize: 22)),
+                      const SizedBox(height: 16),
+                      Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                        OutlinedButton(onPressed: () => answer(false), child: const Text('Again')),
+                        FilledButton(onPressed: () => answer(true), child: const Text('I knew it')),
+                      ]),
+                    ],
+                  ])),
+      );
+}
+
+class ContextPage extends StatelessWidget {
+  const ContextPage({super.key, required this.prefs});
+  final SharedPreferences prefs;
+
+  Future<void> open(BuildContext context, int s) async {
+    try {
+      var saved = prefs.getString('q$s');
+      if (saved == null) {
+        final r = await http.get(Uri.parse('$wordsUrl?surah=$s'), headers: {'Authorization': 'Bearer $anonKey', 'apikey': anonKey});
+        if (r.statusCode != 200) throw 'Failed';
+        saved = utf8.decode(r.bodyBytes);
+        await prefs.setString('q$s', saved);
+      }
+      final list = [
+        for (final ayah in jsonDecode(saved)['words'])
+          if (ayah != null)
+            for (final w in ayah) ('${w['a']}', '${w['e']}')
+      ];
+      if (context.mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => Cards(prefs: prefs, words: list, title: 'Surah $s')));
+    } catch (_) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not load. Check your internet.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Words in context')),
+        body: ListView(children: [
+          for (final s in const [(1, 'Al-Faatiha'), (103, "Al-'Asr"), (108, 'Al-Kawthar'), (109, 'Al-Kaafiroon'), (110, 'An-Nasr'), (112, 'Al-Ikhlaas'), (113, 'Al-Falaq'), (114, 'An-Naas')])
+            ListTile(title: Text(s.$2), onTap: () => open(context, s.$1)),
+          const Padding(padding: EdgeInsets.all(12), child: Text('Word meanings: Quran Foundation', style: TextStyle(fontSize: 12))),
+        ]),
+      );
+}

@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 // The anon key is public by design. The Quran Foundation secret stays on Supabase.
-const _url = 'https://hkwnetdohoxckdopyyvi.supabase.co/functions/v1/quran-words';
+const wordsUrl = 'https://hkwnetdohoxckdopyyvi.supabase.co/functions/v1/quran-words';
 const anonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhrd25ldGRvaG94Y2tkb3B5eXZpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwMDU0NzYsImV4cCI6MjExMzU4MTQ3Nn0.Ld9dTya_3Xg_hxUZaq7oLMkWB-VAdQM09m5JgHMCYBA';
 
 class Words extends StatefulWidget {
@@ -24,7 +24,7 @@ class _WordsState extends State<Words> {
       final prefs = await SharedPreferences.getInstance();
       var saved = prefs.getString('q${widget.surah}');
       if (saved == null) {
-        final r = await http.get(Uri.parse('$_url?surah=${widget.surah}'), headers: {'Authorization': 'Bearer $anonKey', 'apikey': anonKey});
+        final r = await http.get(Uri.parse('$wordsUrl?surah=${widget.surah}'), headers: {'Authorization': 'Bearer $anonKey', 'apikey': anonKey});
         if (r.statusCode == 503) throw 'Word meanings are not set up yet.';
         if (r.statusCode != 200) throw 'Could not load word meanings (${r.statusCode}).';
         saved = utf8.decode(r.bodyBytes);
