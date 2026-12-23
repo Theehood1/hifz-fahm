@@ -8,9 +8,8 @@ import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const version = String.fromEnvironment('VERSION', defaultValue: '2.0.0');
+const version = String.fromEnvironment('VERSION', defaultValue: '2.2.0');
 const repo = String.fromEnvironment('REPO');
-const names = {1: 'Al-Fatiha', 105: 'Al-Fil', 106: 'Quraysh', 107: 'Al-Ma’un', 108: 'Al-Kawthar', 109: 'Al-Kafirun', 110: 'An-Nasr', 111: 'Al-Masad', 112: 'Al-Ikhlas', 113: 'Al-Falaq', 114: 'An-Nas'};
 const gaps = [1, 3, 7, 14, 30];
 const green = Color(0xFF14664F);
 
@@ -33,6 +32,8 @@ class _HomeState extends State<Home> {
   SharedPreferences? prefs;
   Map<String, dynamic> progress = {};
   List<dynamic> ayahs = [];
+  List<dynamic> names = [];
+  Map<int, String> tafsir = {};
   Set<int> hidden = {};
   int surah = 1, i = 0, left = 0, reps = 5;
   bool recording = false;
@@ -63,6 +64,7 @@ class _HomeState extends State<Home> {
     prefs = await SharedPreferences.getInstance();
     progress = jsonDecode(prefs!.getString('progress') ?? '{}');
     checkUpdate();
+    loadNames();
     await load(1);
   }
 
@@ -79,13 +81,44 @@ class _HomeState extends State<Home> {
     } catch (_) {}
   }
 
+  Future<void> loadNames() async {
+    try {
+      var saved = prefs!.getString('names');
+      if (saved == null) {
+        final r = await http.get(Uri.parse('https://api.alquran.cloud/v1/surah'));
+        saved = jsonEncode([for (final x in jsonDecode(r.body)['data']) x['englishName']]);
+        await prefs!.setString('names', saved);
+      }
+      if (mounted) setState(() => names = jsonDecode(saved!));
+    } catch (_) {}
+  }
+
+  Future<void> loadTafsir(int n) async {
+    try {
+      var saved = prefs!.getString('t$n');
+      final fresh = saved == null;
+      if (fresh) {
+        final r = await http.get(Uri.parse('https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/en-tafsir-al-mukhtasar/$n.json'));
+        if (r.statusCode != 200) return;
+        saved = utf8.decode(r.bodyBytes);
+      }
+      final j = jsonDecode(saved!);
+      final List list = j is List ? j : j['ayahs'];
+      final map = <int, String>{for (final a in list) a['ayah'] as int: '${a['text']}'};
+      if (fresh) await prefs!.setString('t$n', saved);
+      if (mounted && surah == n) setState(() => tafsir = map);
+    } catch (_) {}
+  }
+
   Future<void> load(int n, [int at = 0]) async {
     await quiet();
     setState(() {
       surah = n;
       ayahs = [];
+      tafsir = {};
       message = 'Loading…';
     });
+    loadTafsir(n);
     try {
       var saved = prefs!.getString('s$n');
       if (saved == null) {
@@ -207,22 +240,32 @@ class _HomeState extends State<Home> {
         DropdownButton<int>(
             isExpanded: true,
             value: surah,
-            items: [for (final e in names.entries) DropdownMenuItem(value: e.key, child: Text('${e.key}. ${e.value}'))],
+            items: [for (var n = 1; n <= 114; n++) DropdownMenuItem(value: n, child: Text(names.length == 114 ? '$n. ${names[n - 1]}' : 'Surah $n'))],
             onChanged: prefs == null ? null : (n) => load(n!)),
         if (message.isNotEmpty) Padding(padding: const EdgeInsets.all(8), child: Text(message)),
         if (ayahs.isEmpty && prefs != null) TextButton(onPressed: () => load(surah), child: const Text('Retry')),
         if (ayahs.isNotEmpty) ...[
-          Text('Ayah ${i + 1} of ${ayahs.length}'),
+          Row(children: [
+            const Text('Ayah '),
+            DropdownButton<int>(value: i, items: [for (var k = 0; k < ayahs.length; k++) DropdownMenuItem(value: k, child: Text('${k + 1}'))], onChanged: (k) => move(k!)),
+            Text(' of ${ayahs.length}'),
+          ]),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),
             child: Wrap(textDirection: TextDirection.rtl, alignment: WrapAlignment.center, spacing: 8, children: [
               for (var w = 0; w < words.length; w++)
                 GestureDetector(
                     onTap: () => setState(() => hidden.contains(w) ? hidden.remove(w) : hidden.add(w)),
-                    child: Text(hidden.contains(w) ? 'ـــــ' : words[w], textDirection: TextDirection.rtl, style: const TextStyle(fontSize: 30, height: 2)))
+                    child: Text(hidden.contains(w) ? 'ـــــ' : words[w], textDirection: TextDirection.rtl, style: const TextStyle(fontFamily: 'AmiriQuran', fontSize: 30, height: 2.2)))
             ]),
           ),
           Text(ayahs[i]['en']),
+          ExpansionTile(
+            key: ValueKey('$surah:$i'),
+            title: const Text('Tafsir: Al-Mukhtasar'),
+            childrenPadding: const EdgeInsets.all(8),
+            children: [Text(tafsir[i + 1] ?? 'Not available. Check your internet and choose the surah again.')],
+          ),
           const SizedBox(height: 16),
           Row(children: [
             Expanded(child: FilledButton(onPressed: listen, child: Text(left > 0 ? 'Stop' : 'Listen'))),

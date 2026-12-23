@@ -26,6 +26,10 @@ jobs:
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO"/>\n    <application|' $M
           sed -i 's|android:label="hifzfahm"|android:label="Hifz \&amp; Fahm"|' $M
+      - name: Arabic font
+        run: |
+          mkdir -p fonts
+          curl -fL -o fonts/AmiriQuran-Regular.ttf https://raw.githubusercontent.com/google/fonts/main/ofl/amiriquran/AmiriQuran-Regular.ttf
       - name: Build
         run: |
           VER=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
