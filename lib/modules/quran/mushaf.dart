@@ -41,6 +41,42 @@ class _MushafState extends State<MushafPage> {
   final loaded = <String, Future<dynamic>>{};
 
   bool get colours => widget.prefs.getBool('tajweed') ?? false;
+  bool get lines => widget.prefs.getBool('lines') ?? false;
+
+  Widget printed(int page, Color ink) => FutureBuilder<dynamic>(
+      future: loaded['lines_$page'] ??= cached('lines_$page', 'https://api.quran.com/api/v4/verses/by_page/$page?words=true&word_fields=text_uthmani,line_number&per_page=50'),
+      builder: (_, s) {
+        if (s.hasError) return Center(child: Text('Could not load this page.', style: TextStyle(color: ink)));
+        if (!s.hasData) return const Center(child: CircularProgressIndicator());
+        final rows = <int, List<String>>{};
+        final heads = <int, String>{};
+        for (final v in s.data['verses']) {
+          final key = '${v['verse_key']}'.split(':');
+          for (final w in v['words']) {
+            final line = w['line_number'] as int;
+            if (key[1] == '1' && w['position'] == 1) heads[line] = key[0];
+            rows.putIfAbsent(line, () => []).add(w['char_type_name'] == 'end' ? '﴿${w['text_uthmani']}﴾' : '${w['text_uthmani']}');
+          }
+        }
+        final style = TextStyle(fontFamily: 'AmiriQuran', color: ink, fontSize: 24, height: 1.9);
+        return LayoutBuilder(
+            builder: (_, box) => ListView(padding: const EdgeInsets.all(8), children: [
+                  for (final line in rows.keys.toList()..sort()) ...[
+                    if (heads[line] != null)
+                      Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(border: Border.all(color: ink, width: 2), borderRadius: BorderRadius.circular(12)),
+                          child: Text('❁  Surah ${heads[line]}  ❁', textAlign: TextAlign.center, style: TextStyle(color: ink))),
+                    FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: ConstrainedBox(
+                            constraints: BoxConstraints(minWidth: box.maxWidth - 16),
+                            child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.spaceBetween, textDirection: TextDirection.rtl, children: [
+                              for (final w in rows[line]!) Padding(padding: const EdgeInsets.symmetric(horizontal: 2), child: Text(w, textDirection: TextDirection.rtl, style: style))
+                            ]))),
+                  ],
+                ]));
+      });
 
   @override
   void dispose() {
@@ -75,6 +111,7 @@ class _MushafState extends State<MushafPage> {
     return Scaffold(
       backgroundColor: paper,
       appBar: AppBar(title: Text('Page $page'), actions: [
+        IconButton(tooltip: 'Printed lines', icon: Icon(lines ? Icons.format_align_justify : Icons.notes), onPressed: () => setState(() => widget.prefs.setBool('lines', !lines))),
         IconButton(tooltip: 'Go to page', icon: const Icon(Icons.search), onPressed: goTo),
         IconButton(
             tooltip: 'Tajweed colours',
@@ -90,7 +127,7 @@ class _MushafState extends State<MushafPage> {
             setState(() => page = k + 1);
             widget.prefs.setInt('page', page);
           },
-          itemBuilder: (_, k) => FutureBuilder<dynamic>(
+          itemBuilder: (_, k) => lines ? printed(k + 1, ink) : FutureBuilder<dynamic>(
               future: fetch(k + 1),
               builder: (_, s) {
                 if (s.hasError) return Center(child: Text('Connect to the internet to load this page.', style: TextStyle(color: ink)));

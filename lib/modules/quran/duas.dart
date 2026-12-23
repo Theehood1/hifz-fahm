@@ -29,6 +29,8 @@ IconData iconFor(String title) {
   return Icons.volunteer_activism;
 }
 
+Map<String, dynamic> duaMap(dynamic d) => {'ar': d['ar']['text'], 'en': d['en']['text'], if (d['transliteration'] != null) 'tr': d['transliteration']['en']};
+
 class DuasPage extends StatefulWidget {
   const DuasPage({super.key});
   @override
@@ -51,7 +53,7 @@ class _DuasState extends State<DuasPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Duas'), actions: [IconButton(tooltip: 'My Duas', icon: const Icon(Icons.favorite), onPressed: () => open(const DuaList(title: 'My Duas')))]),
+        appBar: AppBar(title: const Text('Duas'), actions: [IconButton(tooltip: 'Search inside duas', icon: const Icon(Icons.manage_search), onPressed: () => open(const DuaSearch())), IconButton(tooltip: 'My Duas', icon: const Icon(Icons.favorite), onPressed: () => open(const DuaList(title: 'My Duas')))]),
         body: Column(children: [
           Padding(padding: const EdgeInsets.all(12), child: TextField(decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search dua categories'), onChanged: (v) => setState(() => query = v.toLowerCase()))),
           Expanded(
@@ -91,6 +93,26 @@ class _DuaListState extends State<DuaList> {
     load();
   }
 
+  Future<void> add() async {
+    final boxes = [for (var i = 0; i < 3; i++) TextEditingController()];
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+                title: const Text('Add your own dua'),
+                content: SingleChildScrollView(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  for (var i = 0; i < 3; i++) TextField(controller: boxes[i], maxLines: null, decoration: InputDecoration(labelText: const ['Arabic', 'Transliteration', 'Meaning'][i])),
+                ])),
+                actions: [TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Save'))]));
+    if (ok != true || boxes.every((b) => b.text.trim().isEmpty)) return;
+    final d = jsonEncode({'ar': boxes[0].text, 'tr': boxes[1].text, 'en': boxes[2].text});
+    setState(() {
+      favs.add(d);
+      items!.add(d);
+    });
+    prefs!.setStringList('favs', favs);
+  }
+
   Future<void> load() async {
     try {
       prefs = await SharedPreferences.getInstance();
@@ -99,7 +121,7 @@ class _DuaListState extends State<DuaList> {
         items = List.of(favs);
       } else {
         final j = await cached('dhikr_${widget.number}', '$api/${widget.number}');
-        items = [for (final d in j['data']['duas']) jsonEncode({'ar': d['ar']['text'], 'en': d['en']['text']})];
+        items = [for (final d in j['data']['duas']) jsonEncode(duaMap(d))];
       }
     } catch (_) {
       failed = true;
@@ -110,6 +132,7 @@ class _DuaListState extends State<DuaList> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(widget.title)),
+        floatingActionButton: widget.number == null && prefs != null ? FloatingActionButton(tooltip: 'Add your own dua', onPressed: add, child: const Icon(Icons.add)) : null,
         body: items == null
             ? Center(child: Text(failed ? 'Connect to the internet once to load this.' : 'Loading…'))
             : ListView(padding: const EdgeInsets.all(12), children: [
@@ -120,6 +143,7 @@ class _DuaListState extends State<DuaList> {
                           padding: const EdgeInsets.all(12),
                           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                             Text(jsonDecode(d)['ar'], textDirection: TextDirection.rtl, style: const TextStyle(fontFamily: 'AmiriQuran', fontSize: 24, height: 2)),
+                            if (jsonDecode(d)['tr'] != null) Text(jsonDecode(d)['tr'], style: const TextStyle(fontStyle: FontStyle.italic)),
                             Text(jsonDecode(d)['en']),
                             Align(
                                 alignment: Alignment.centerRight,
@@ -156,4 +180,52 @@ class QuranDuas extends StatelessWidget {
           for (final d in duas.entries) ExpansionTile(title: Text(d.key), children: [for (final ref in d.value) ayah(ref)]),
         ]),
       );
+}
+
+class DuaSearch extends StatefulWidget {
+  const DuaSearch({super.key});
+  @override
+  State<DuaSearch> createState() => _DuaSearchState();
+}
+
+class _DuaSearchState extends State<DuaSearch> {
+  final all = <Map<String, dynamic>>[];
+  String query = '', status = 'Loading all duas…';
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      final index = (await cached('dhikr_index', api))['data']['categories'] as List;
+      for (var i = 0; i < index.length && mounted; i += 6) {
+        final got = await Future.wait([for (final c in index.skip(i).take(6)) cached('dhikr_${c['number']}', '$api/${c['number']}')]);
+        for (final j in got) {
+          for (final d in j['data']['duas']) {
+            all.add(duaMap(d));
+          }
+        }
+        if (mounted) setState(() => status = 'Loaded ${i + got.length} of ${index.length} categories');
+      }
+    } catch (_) {
+      if (mounted) setState(() => status = 'Stopped early. Check your internet and open this again.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final found = query.length < 3 ? [] : all.where((d) => '${d['en']} ${d['tr']}'.toLowerCase().contains(query) || '${d['ar']}'.contains(query)).take(40).toList();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Search duas')),
+      body: ListView(padding: const EdgeInsets.all(12), children: [
+        TextField(decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Type at least 3 letters'), onChanged: (v) => setState(() => query = v.toLowerCase())),
+        Text(status),
+        for (final d in found)
+          Card(child: ListTile(title: Text('${d['ar']}', textDirection: TextDirection.rtl, style: const TextStyle(fontFamily: 'AmiriQuran', fontSize: 22, height: 2)), subtitle: Text('${d['en']}'))),
+      ]),
+    );
+  }
 }

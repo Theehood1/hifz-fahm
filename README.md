@@ -1,5 +1,10 @@
 # Hifz & Fahm
 
+## v2.19.0
+- Word highlighting and exact timing for some reciters
+- Printed-line Mushaf, surah switcher
+- Search inside duas, add your own
+
 ## v2.18.0
 - Slower, closer auto-scroll estimate; tap an ayah to sync it
 

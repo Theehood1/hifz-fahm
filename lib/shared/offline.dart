@@ -182,3 +182,8 @@ void addReciter(String saved) {
   reciters[p[0]] = (p[1], 0);
   servers[p[0]] = p[2];
 }
+
+// Reciters with word timings on Quran.com (app key to Quran.com id).
+const qdc = {'ar.alafasy': 7, 'ar.husary': 6, 'ar.minshawi': 9, 'ar.abdulbasitmurattal': 2, 'ar.abdurrahmaansudais': 3, 'ar.saoodshuraym': 10};
+String? qdcTemplate; // set when that reciter's Quran.com audio is in use
+String timingUrl(int s) => 'https://api.quran.com/api/v4/chapter_recitations/${qdc[reciter]}/$s?segments=true';

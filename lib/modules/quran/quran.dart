@@ -27,8 +27,22 @@ class _QuranState extends State<QuranPage> {
   String message = '';
 
   String pad(int n) => '$n'.padLeft(3, '0');
-  String link(int n) => 'https://${servers[reciter]}/${pad(n)}.mp3';
-  File file(int n) => File('$audioDir/full_${reciter}_${pad(n)}.mp3');
+  String link(int n) => qdcTemplate?.replaceAll('{p}', pad(n)).replaceAll('{n}', '$n') ?? 'https://${servers[reciter]}/${pad(n)}.mp3';
+
+  // Word timings only match Quran.com's own recording, so play that one.
+  Future<void> prepare() async {
+    String? template;
+    if (qdc.containsKey(reciter)) {
+      try {
+        final j = await cached('qdc_${reciter}_1', timingUrl(1));
+        final url = j['audio_file']['audio_url'] as String;
+        template = url.endsWith('/001.mp3') ? url.replaceFirst(RegExp(r'001\.mp3$'), '{p}.mp3') : url.replaceFirst(RegExp(r'1\.mp3$'), '{n}.mp3');
+      } catch (_) {}
+    }
+    qdcTemplate = template;
+    if (mounted) setState(count);
+  }
+  File file(int n) => File('$audioDir/full_${qdcTemplate == null ? '' : 'q_'}${reciter}_${pad(n)}.mp3');
   String name(int s) => widget.names.length == 114 ? widget.names[s - 1] : 'Surah $s';
   String clock(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
@@ -36,6 +50,7 @@ class _QuranState extends State<QuranPage> {
   void initState() {
     super.initState();
     count();
+    prepare();
     player.currentIndexStream.listen((k) {
       if (mounted && surah != null && k != null) setState(() => surah = first + k);
     });
@@ -61,6 +76,7 @@ class _QuranState extends State<QuranPage> {
   Future<void> play() async {
     final s = surah!;
     first = s;
+    await prepare();
     final last = (widget.prefs.getBool('autoQuran') ?? true) ? 114 : s;
     setState(() => message = '');
     try {
@@ -76,9 +92,16 @@ class _QuranState extends State<QuranPage> {
   }
 
   Future<void> read(int from) async {
-    await Navigator.push(context,
+    final next = await Navigator.push<int>(context,
         MaterialPageRoute(builder: (_) => ReaderPage(player: player, first: from, prefs: widget.prefs, names: widget.names, server: servers[reciter]!)));
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    if (next == null) {
+      setState(() {});
+      return;
+    }
+    setState(() => surah = next);
+    play();
+    await read(next);
   }
 
   Future<void> fail() async {
@@ -96,6 +119,7 @@ class _QuranState extends State<QuranPage> {
       downloading = true;
       message = '';
     });
+    await prepare();
     final client = http.Client();
     try {
       for (var n = 1; n <= 114 && mounted && downloading; n++) {
@@ -193,7 +217,7 @@ class _QuranState extends State<QuranPage> {
                           await stop();
                           reciter = r;
                           await widget.prefs.setString('reciter', r);
-                          if (mounted) setState(count);
+                          await prepare();
                         }),
               Row(children: [
                 Expanded(child: Text('Reading today: ${(widget.prefs.getInt(today()) ?? 0) ~/ 60} of ${widget.prefs.getInt('goal') ?? 5} mins')),

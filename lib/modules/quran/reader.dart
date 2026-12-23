@@ -46,6 +46,18 @@ class _ReaderState extends State<ReaderPage> {
   int current = 0;
   String message = '';
   bool estimated = false, follow = true;
+  int word = 0;
+
+  // Ayah text with the word being recited coloured.
+  List<InlineSpan> words(int k) {
+    final t = text[0]['ayahs'][k]['text'] as String;
+    if (current != k + 1 || word == 0 || colours) return tajweed(t);
+    var n = k == 0 && surah != 1 && surah != 9 ? -4 : 0; // skip the bismillah
+    return [
+      for (final w in t.split(' '))
+        TextSpan(text: '$w ', style: RegExp(r'[\u0621-\u064A\u0671]').hasMatch(w) && ++n == word ? const TextStyle(color: Colors.teal) : null)
+    ];
+  }
 
   // No timing data: estimate from the text, corrected by the ayahs the reader taps.
   List<int>? sizes;
@@ -128,9 +140,19 @@ class _ReaderState extends State<ReaderPage> {
       for (final t in times) {
         if (at.inMilliseconds >= t['start_time']) now = t['ayah'];
       }
-      if (now == current || !mounted) return;
-      setState(() => current = now);
-      if (follow) reveal();
+      var w = 0;
+      if (now > 0 && now <= times.length) {
+        for (final g in (times[now - 1]['seg'] as List?) ?? []) {
+          if (g.length == 3 && at.inMilliseconds >= g[1]) w = (g[0] as num).toInt();
+        }
+      }
+      if (!mounted || (now == current && w == word)) return;
+      final moved = now != current;
+      setState(() {
+        current = now;
+        word = w;
+      });
+      if (moved && follow) reveal();
     }));
   }
 
@@ -149,6 +171,7 @@ class _ReaderState extends State<ReaderPage> {
       text = [];
       times = [];
       current = 0;
+      word = 0;
       estimated = false;
       sizes = null;
       follow = true;
@@ -166,7 +189,16 @@ class _ReaderState extends State<ReaderPage> {
       if (mounted) setState(() => message = 'Could not load the text. Connect to the internet once for this surah.');
       return;
     }
+    if (qdcTemplate != null) {
+      try {
+        final j = await cached('qdc_${reciter}_$s', timingUrl(s));
+        final t = [for (final v in j['audio_file']['timestamps']) {'ayah': int.parse('${v['verse_key']}'.split(':')[1]), 'start_time': (v['timestamp_from'] as num).toInt(), 'seg': v['segments']}];
+        if (mounted && s == surah) setState(() => times = t);
+        return;
+      } catch (_) {}
+    }
     try {
+      if (qdcTemplate != null) throw 'Different recording';
       final reads = await cached('timing_reads', 'https://mp3quran.net/api/v3/ayat_timing/reads') as List;
       final read = reads.firstWhere((r) => '${r['folder_url']}'.replaceAll(RegExp(r'^https?://|/$'), '') == widget.server);
       final t = await cached('timing_${read['id']}_$s', 'https://mp3quran.net/api/v3/ayat_timing?surah=$s&read=${read['id']}') as List;
@@ -195,7 +227,11 @@ class _ReaderState extends State<ReaderPage> {
     final p = widget.player;
     return Scaffold(
       backgroundColor: paper,
-      appBar: AppBar(title: Text(widget.names.length == 114 ? widget.names[surah - 1] : 'Surah $surah'), actions: [
+      appBar: AppBar(title: PopupMenuButton<int>(
+          tooltip: 'Change surah',
+          onSelected: (s) => Navigator.pop(context, s),
+          itemBuilder: (_) => [for (var s = 1; s <= 114; s++) PopupMenuItem(value: s, child: Text('$s. ${widget.names.length == 114 ? widget.names[s - 1] : 'Surah'}'))],
+          child: Text('${widget.names.length == 114 ? widget.names[surah - 1] : 'Surah $surah'} ▾', overflow: TextOverflow.ellipsis)), actions: [
         IconButton(
             tooltip: 'Tajweed colours',
             icon: Icon(colours ? Icons.color_lens : Icons.color_lens_outlined),
@@ -256,7 +292,7 @@ class _ReaderState extends State<ReaderPage> {
                 padding: const EdgeInsets.all(12),
                 color: current == k + 1 ? mark : null,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Text.rich(TextSpan(children: [...tajweed(text[0]['ayahs'][k]['text']), TextSpan(text: ' ﴿${k + 1}﴾')]), textDirection: TextDirection.rtl, style: TextStyle(fontFamily: 'AmiriQuran', color: ink, fontSize: 28, height: 2)),
+                  Text.rich(TextSpan(children: [...words(k), TextSpan(text: ' ﴿${k + 1}﴾')]), textDirection: TextDirection.rtl, style: TextStyle(fontFamily: 'AmiriQuran', color: ink, fontSize: 28, height: 2)),
                   Text(text[1]['ayahs'][k]['text'], style: TextStyle(color: ink.withAlpha(170), fontStyle: FontStyle.italic)),
                   const SizedBox(height: 6),
                   Text(text[2]['ayahs'][k]['text'], style: TextStyle(color: ink, fontSize: 16)),
