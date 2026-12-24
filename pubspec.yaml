@@ -1,7 +1,7 @@
 name: hifzfahm
 description: Memorize and understand the Quran.
 publish_to: none
-version: 2.29.0+365
+version: 2.29.1+366
 environment:
   sdk: ^3.5.0
 dependencies:
@@ -12,8 +12,6 @@ dependencies:
   audioplayers: ^6.1.0
   just_audio: ^0.10.0
   record: ^6.0.0
-  speech_to_text: ^7.3.0
-  digital_ink_recognition_mlkit: ^0.1.1
   path_provider: ^2.1.0
   url_launcher: ^6.3.0
   share_plus: ^11.0.0

@@ -1,5 +1,8 @@
 # Hifz & Fahm
 
+## v2.29.1
+- Fixes the crash on opening by removing speech and handwriting recognition for now
+
 ## v2.29.0
 - Arabic speech and handwriting practice
 - Writing box no longer scrolls the page
