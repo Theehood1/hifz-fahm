@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../quran/reader.dart';
+import 'lesson.dart';
+import 'practice.dart';
+import 'vocab.dart';
 import 'levels.dart';
+import 'foundations.dart';
+import 'assessment.dart';
 
 const letters = 'ا Alif,ب Ba,ت Ta,ث Tha,ج Jim,ح Ha,خ Kha,د Dal,ذ Dhal,ر Ra,ز Zay,س Sin,ش Shin,ص Sad,ض Dad,ط Taa,ظ Zaa,ع Ayn,غ Ghayn,ف Fa,ق Qaf,ك Kaf,ل Lam,م Mim,ن Nun,ه Haa,و Waw,ي Ya';
 const common = 'مِنْ from,فِي in,عَلَىٰ on,إِلَىٰ to,عَنْ about,مَعَ with,لَا no / not,مَا what / not,إِنَّ indeed,أَنْ that,قَالَ he said,كَانَ he was,ٱللَّه Allah,رَبّ Lord,هُوَ he,هُمْ they,أَنْتَ you,نَحْنُ we,ٱلَّذِي the one who,هَٰذَا this,ذَٰلِكَ that one,كُلّ every / all,يَوْم day,أَرْض earth,سَمَاء sky,نَاس people,كِتَاب book,رَسُول messenger,عَذَاب punishment,جَنَّة garden / paradise';
@@ -38,16 +43,24 @@ class _ArabicState extends State<ArabicPage> {
 
   @override
   Widget build(BuildContext context) {
-    final known = pairs(common).where((w) => (prefs?.getInt('ar_${w.$1}') ?? 0) >= 3).length;
     return Scaffold(
       appBar: AppBar(title: const Text('Learn Arabic')),
       body: prefs == null
           ? const SizedBox()
           : ListView(padding: const EdgeInsets.all(12), children: [
+              Text('🔥 ${prefs!.getInt('ar_streak') ?? 0} day streak', textAlign: TextAlign.center, style: const TextStyle(fontSize: 18)),
+              card(Icons.school_outlined, 'Arabic Foundations', 'Alphabet forms, vowels, reading rules and beginner sentences', const ArabicFoundationsPage()),
+              card(Icons.record_voice_over, 'Speaking, listening & reading', 'Guided practice for the language skills', const ArabicSkillsGuidePage()),
+              card(Icons.mic, 'Speech & handwriting check', 'Recognise spoken Arabic and handwritten text', const ArabicAssessmentPage()),
+              card(Icons.play_circle, 'Start here: today\'s lesson', '${prefs!.getInt('lessons') ?? 0} ayahs understood', LessonPage(prefs: prefs!)),
+              card(Icons.auto_stories, 'Reading stages', 'Vowel marks to short stories', ReadingPage(prefs: prefs!)),
+              card(Icons.draw, 'Writing', 'Trace with your finger', WritingPage(prefs: prefs!)),
+              card(Icons.hearing, 'Listening test', 'Hear a word, find it', ListeningPage(prefs: prefs!)),
+              if (weak(prefs!).isNotEmpty) card(Icons.replay, 'Weak words', '${weak(prefs!).length} to review', Cards(prefs: prefs!, words: weak(prefs!), title: 'Weak words')),
               card(Icons.abc, '1. Letters', 'Names and vowel marks', const LettersPage()),
               card(Icons.link, 'Join letters', 'How shapes change in a word', const JoinPage()),
               card(Icons.extension, 'Build the word', '${prefs!.getInt('ar_points') ?? 0} points', BuildGame(prefs: prefs!)),
-              card(Icons.style, '2. Common words', '$known of ${pairs(common).length} learned', Cards(prefs: prefs!, words: pairs(common), title: 'Common words')),
+              card(Icons.style, '2. Vocabulary', 'Words by topic', VocabPage(prefs: prefs!)),
               card(Icons.menu_book, '3. Words in context', 'Short surahs, word by word', ContextPage(prefs: prefs!)),
               card(Icons.account_tree, '4. How words are built', 'Roots and attached words', const RootsPage()),
               card(Icons.school, '5. Grammar', 'Short lessons with a question', const GrammarPage()),
@@ -118,6 +131,7 @@ class _CardsState extends State<Cards> {
     final w = queue.first;
     final ok = c == w.$2;
     widget.prefs.setInt('ar_${w.$1}', ok ? score(w) + 1 : 0);
+    practised(widget.prefs);
     setState(() {
       picked = c;
       ok ? right++ : wrong++;

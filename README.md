@@ -1,5 +1,30 @@
 # Hifz & Fahm
 
+## v2.29.0
+- Arabic speech and handwriting practice
+- Writing box no longer scrolls the page
+- Each Arabic Foundations lesson has its own questions
+- Reading stages keep your earlier progress
+
+## v2.28.0
+- Added Arabic speech-to-text practice using the device's installed Arabic speech service.
+- Added on-device ML Kit digital-ink handwriting recognition with Arabic model download.
+- Added text-match feedback for speech and handwriting; neither feature grades accent, Tajweed, makharij or calligraphy quality.
+- Raised Android minimum SDK to 24 and compile SDK to 36 for digital-ink recognition.
+
+## v2.27.0
+- Arabic: reading stages, finger tracing, listening test, weak words, streaks
+
+## v2.26.0
+- Arabic daily conversation vocabulary
+
+## v2.25.0
+- Arabic vocabulary by topic
+
+## v2.24.0
+- Arabic: guided lessons with word audio, teach then test
+- Roots and grammar layout fixes
+
 ## v2.23.1
 - Understand: choose the meaning and get it marked
 
@@ -102,3 +127,18 @@
 - Android app
 - Record yourself and play it back
 - Update button when a new release is out
+
+
+## Learn Arabic improvements (V2.27.0 update package)
+- Added an Arabic Foundations course covering letter forms, short and long vowels, sukoon, shadda, tanween, hamza, sun/moon letters, beginner sentences and a short passage.
+- Added a guided skills page for speaking, listening, reading comprehension and writing practice, including clear notes about handwriting assessment limits.
+- Added Fatha, Kasra and Damma before the existing reading stages.
+- Expanded everyday vocabulary topics and added grammar lessons for pronouns, gender, dual/plural, demonstratives, adjectives, sentence types, questions and negation.
+- Existing Quran learning features and project version/build settings are retained.
+
+
+## V2.28.0 feature status and limitations
+- Speech recognition is integrated through the phone's speech-recognition service. Arabic availability and accuracy depend on the device and installed language packs; it compares recognised text with the target.
+- Handwriting recognition is integrated through ML Kit Digital Ink Recognition. The Arabic model must be downloaded once before first use. It recognises text candidates, not handwriting beauty or calligraphic quality.
+- A bundled native-speaker Arabic recording library is not included in this ZIP. Existing Quran reciter audio remains available in Quran lessons/listening activities; device speech services are not presented as native-speaker recordings.
+- Existing Harakat, long-vowel, Sukoon, Shadda, Tanween, Hamza, sun/moon-letter, vocabulary and grammar lessons are retained. This release does not claim that every advanced grammar or graded-reading gap is fully covered.

@@ -2,7 +2,12 @@ import 'package:flutter/material.dart';
 import '../quran/reader.dart';
 
 const ar = TextStyle(fontFamily: 'AmiriQuran', fontSize: 28, height: 2);
-Widget line(String arabic, String meaning) => ListTile(title: Text(meaning), trailing: Text(arabic, textDirection: TextDirection.rtl, style: ar));
+Widget line(String arabic, String meaning) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text(arabic, textDirection: TextDirection.rtl, textAlign: TextAlign.center, style: ar),
+      Text(meaning, textAlign: TextAlign.center),
+    ]));
 
 const roots = {
   'ك ت ب  (writing)': [('كَتَبَ', 'he wrote'), ('كِتَاب', 'book'), ('مَكْتُوب', 'written')],
@@ -20,6 +25,13 @@ const grammar = [
   ('Past, present, command', 'The same root changes shape to show when.', [('كَتَبَ', 'he wrote'), ('يَكْتُبُ', 'he writes'), ('ٱكْتُبْ', 'write!')], 'What is قُلْ?', ['Past', 'Present', 'Command'], 2),
   ('Who did it?', 'The doer usually ends in damma and the one acted on in fatha.', [('وَقَتَلَ دَاوُۥدُ جَالُوتَ', 'and David killed Goliath (2:251)')], 'Who did the action?', ['David', 'Goliath'], 0),
   ('After a preposition', 'A noun after words like فِي, مِنْ or عَلَىٰ usually ends in kasra.', [('فِي ٱلْأَرْضِ', 'in the earth')], 'Which is right after مِنْ?', ['ٱلنَّاسُ', 'ٱلنَّاسِ'], 1),
+  ('Personal pronouns', 'Pronouns replace names. Arabic pronouns change according to person, number and gender.', [('أَنَا', 'I'), ('نَحْنُ', 'we'), ('هُوَ', 'he'), ('هِيَ', 'she'), ('أَنْتَ', 'you (masculine)'), ('أَنْتِ', 'you (feminine)')], 'Which means “she”?', ['هُوَ', 'هِيَ'], 1),
+  ('Masculine and feminine', 'Many feminine nouns end in ة, though this is a useful pattern rather than a rule without exceptions.', [('مُعَلِّم', 'male teacher'), ('مُعَلِّمَة', 'female teacher'), ('طَالِب', 'male student'), ('طَالِبَة', 'female student')], 'Which is “female student”?', ['طَالِب', 'طَالِبَة'], 1),
+  ('Singular, dual and plural', 'Arabic has a special dual form for two, as well as singular and plural forms.', [('كِتَاب', 'one book'), ('كِتَابَانِ', 'two books'), ('كُتُب', 'books')], 'Which means “two books”?', ['كِتَاب', 'كِتَابَانِ', 'كُتُب'], 1),
+  ('Demonstratives', 'Demonstratives point to people or things. هذا is commonly used for a masculine singular noun and هذه for feminine singular.', [('هَذَا', 'this (masculine)'), ('هَذِهِ', 'this (feminine)'), ('ذَلِكَ', 'that (masculine)'), ('تِلْكَ', 'that (feminine)')], 'Which means “this” for a feminine noun?', ['هَذَا', 'هَذِهِ'], 1),
+  ('Adjectives', 'An adjective describes a noun and commonly agrees with it in gender and definiteness.', [('بَيْتٌ كَبِيرٌ', 'a big house'), ('مَدْرَسَةٌ كَبِيرَةٌ', 'a big school')], 'What does كَبِيرٌ mean?', ['small', 'big', 'near'], 1),
+  ('Nominal and verbal sentences', 'A nominal sentence often begins with a noun or pronoun. A verbal sentence begins with a verb.', [('الْبَيْتُ كَبِيرٌ', 'The house is big (nominal)'), ('ذَهَبَ الطَّالِبُ', 'The student went (verbal)')], 'Which begins with a verb?', ['الْبَيْتُ كَبِيرٌ', 'ذَهَبَ الطَّالِبُ'], 1),
+  ('Questions and negation', 'Question words ask for information. لا and ما can be used for negation in different constructions.', [('مَنْ', 'who'), ('مَاذَا', 'what'), ('أَيْنَ', 'where'), ('لَا', 'no / not'), ('لِمَاذَا', 'why')], 'Which means “where”?', ['مَنْ', 'أَيْنَ', 'مَاذَا'], 1),
 ];
 
 class RootsPage extends StatelessWidget {
@@ -27,7 +39,7 @@ class RootsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('How words are built')),
-        body: ListView(children: [
+        body: ListView(padding: const EdgeInsets.only(bottom: 80), children: [
           const Padding(padding: EdgeInsets.all(16), child: Text('Most words grow from three root letters. Learn the root and you can guess its family.')),
           for (final r in roots.entries) ExpansionTile(title: Text(r.key), children: [for (final w in r.value) line(w.$1, w.$2)]),
         ]),
@@ -46,7 +58,7 @@ class _GrammarState extends State<GrammarPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Grammar')),
-        body: ListView(padding: const EdgeInsets.all(12), children: [
+        body: ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 80), children: [
           for (final (i, (title, about, examples, question, choices, right)) in grammar.indexed)
             Card(
                 child: ExpansionTile(title: Text(title), childrenPadding: const EdgeInsets.all(12), children: [
